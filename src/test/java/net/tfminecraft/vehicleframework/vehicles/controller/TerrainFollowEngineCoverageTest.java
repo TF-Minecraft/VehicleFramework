@@ -134,7 +134,11 @@ class TerrainFollowEngineCoverageTest {
                 boxes = List.of(new BoundingBox(0, 0, 0, 1, 1, 1));
             for (BoundingBox local : boxes) {
                 BoundingBox shape = local.clone().shift(block.cell.x, block.cell.y, block.cell.z);
-                RayTraceResult result = shape.rayTrace(start.toVector(), direction, maxDistance);
+                // Like the server: a ray starting inside a shape hits just past its start.
+                Vector nudged = start.toVector().add(direction.clone().normalize().multiply(.001 * maxDistance));
+                RayTraceResult result = shape.contains(nudged)
+                        ? new RayTraceResult(nudged, BlockFace.UP)
+                        : shape.rayTrace(start.toVector(), direction, maxDistance);
                 if (result == null) continue;
                 double distance = result.getHitPosition().distanceSquared(start.toVector());
                 if (distance < best) {
@@ -216,13 +220,111 @@ class TerrainFollowEngineCoverageTest {
         when(vehicle.hasComponent(Component.ENGINE)).thenReturn(true);
         when(vehicle.getAccessPanel().getSpeed()).thenReturn(.6);
         TerrainFollowEngine.Result result = step();
-        assertEquals(.5, result.location.getX());
-        assertEquals(new Vector(), result.velocity);
+        assertEquals(.64, result.location.getX(), 1e-9, "The box drives up to the wall face, not into it");
+        assertEquals(64, result.location.getY());
+        apply(result);
+        TerrainFollowEngine.Result atWall = step();
+        assertEquals(.64, atWall.location.getX(), 1e-9);
+        assertEquals(new Vector(), atWall.velocity);
+        result = atWall;
         blocks.clear();
         apply(result);
         step();
         TerrainFollowEngine.Result airborne = step();
         assertTrue(airborne.velocity.getX() > 0, "Stored drive momentum should survive leaving blocked ground");
+    }
+
+    @Test
+    void kerbMetByOneSideOfTheBoxIsClimbedNotTreatedAsWall() {
+        floor(63);
+        solid(1, 64, 0, new BoundingBox(0, 0, .75, 1, .5, 1));
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64.5, result.location.getY(), 1e-9);
+        assertEquals(1.1, result.location.getX(), 1e-9);
+    }
+
+    @Test
+    void kerbOverlappingOnlyTheEdgeOfTheCheckedBoxIsClimbed() {
+        floor(63);
+        location.setZ(.66);
+        solid(1, 64, 1, new BoundingBox(0, 0, 0, 1, .5, 1));
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64.5, result.location.getY(), 1e-9);
+        assertEquals(1.1, result.location.getX(), 1e-9);
+    }
+
+    @Test
+    void kerbBetweenTheCentreAndTheSideOfTheBoxIsClimbed() {
+        floor(63);
+        solid(1, 64, 0, new BoundingBox(0, 0, .6, 1, .5, .7));
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64.5, result.location.getY(), 1e-9);
+        assertEquals(1.1, result.location.getX(), 1e-9);
+    }
+
+    @Test
+    void wallMetAtAnAngleLetsTheVehicleSlideAlongIt() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z);
+            solid(1, 65, z);
+        }
+        velocity = new Vector(.6, 0, .3);
+        apply(step());
+        double firstZ = location.getZ();
+        velocity = new Vector(.6, 0, .3);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64, result.location.getY());
+        assertTrue(result.location.getX() < .66, "x=" + result.location.getX());
+        assertEquals(firstZ + .3, result.location.getZ(), 1e-9);
+    }
+
+    @Test
+    void velocityCarryStopsAtTheWallFaceSoTheGameCannotPushTheBoxIntoIt() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z);
+            solid(1, 65, z);
+        }
+        velocity = new Vector(.1, 0, .05);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(.6, result.location.getX(), 1e-9);
+        assertEquals(.04, result.velocity.getX(), 1e-9, "The carry ends before the shrunk box reaches x 1");
+        assertEquals(.05, result.velocity.getZ(), 1e-9, "The part along the wall is kept");
+        velocity = new Vector(.1, 0, 0);
+        assertEquals(new Vector(.04, 0, 0), step().velocity);
+    }
+
+    @Test
+    void probesInsideATallWallDoNotLiftTheVehicleButProbesInsideAKerbDo() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z);
+            solid(1, 65, z);
+        }
+        bone("fl", new Location(world, 1.2, 64, .3));
+        bone("fr", new Location(world, 1.2, 64, .7));
+        bone("bl", new Location(world, 0, 64, .3));
+        bone("br", new Location(world, 0, 64, .7));
+        config = config(List.of("fl", "fr", "bl", "br"));
+        velocity = new Vector(.05, 0, 0);
+        assertEquals(64, step().location.getY(), 1e-9, "A probe inside a two-high wall is not ground");
+        for (int z = -3; z <= 3; z++) solid(1, 65, z, new BoundingBox[0]);
+        assertTrue(step().location.getY() > 64, "A probe inside a one-block kerb still lifts the vehicle");
+    }
+
+    @Test
+    void twoHighWallWithinStepHeightIsNotClimbed() {
+        floor(63);
+        solid(1, 64, 0);
+        solid(1, 65, 0);
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64, result.location.getY());
+        assertTrue(result.location.getX() < .66, "x=" + result.location.getX());
     }
 
     @Test
