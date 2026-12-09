@@ -216,13 +216,70 @@ class TerrainFollowEngineCoverageTest {
         when(vehicle.hasComponent(Component.ENGINE)).thenReturn(true);
         when(vehicle.getAccessPanel().getSpeed()).thenReturn(.6);
         TerrainFollowEngine.Result result = step();
-        assertEquals(.5, result.location.getX());
-        assertEquals(new Vector(), result.velocity);
+        assertEquals(.64, result.location.getX(), 1e-9, "The box drives up to the wall face, not into it");
+        assertEquals(64, result.location.getY());
+        apply(result);
+        TerrainFollowEngine.Result atWall = step();
+        assertEquals(.64, atWall.location.getX(), 1e-9);
+        assertEquals(new Vector(), atWall.velocity);
+        result = atWall;
         blocks.clear();
         apply(result);
         step();
         TerrainFollowEngine.Result airborne = step();
         assertTrue(airborne.velocity.getX() > 0, "Stored drive momentum should survive leaving blocked ground");
+    }
+
+    @Test
+    void kerbMetByOneSideOfTheBoxIsClimbedNotTreatedAsWall() {
+        floor(63);
+        solid(1, 64, 0, new BoundingBox(0, 0, .75, 1, .5, 1));
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64.5, result.location.getY(), 1e-9);
+        assertEquals(1.1, result.location.getX(), 1e-9);
+    }
+
+    @Test
+    void wallMetAtAnAngleLetsTheVehicleSlideAlongIt() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z);
+            solid(1, 65, z);
+        }
+        velocity = new Vector(.6, 0, .3);
+        apply(step());
+        double firstZ = location.getZ();
+        velocity = new Vector(.6, 0, .3);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64, result.location.getY());
+        assertTrue(result.location.getX() < .66, "x=" + result.location.getX());
+        assertEquals(firstZ + .3, result.location.getZ(), 1e-9);
+    }
+
+    @Test
+    void twoHighWallWithinStepHeightIsNotClimbed() {
+        floor(63);
+        solid(1, 64, 0);
+        solid(1, 65, 0);
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64, result.location.getY());
+        assertTrue(result.location.getX() < .66, "x=" + result.location.getX());
+    }
+
+    @Test
+    void wedgedBoxCanStillDriveOutOfTheBlockItOverlaps() {
+        floor(63);
+        solid(0, 64, 0, new BoundingBox(0, 0, 0, 1, 1, .18));
+        velocity = new Vector(.4, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(.9, result.location.getX(), 1e-9);
+        assertEquals(64, result.location.getY());
+        solid(1, 64, 0, new BoundingBox(0, 0, 0, 1, 1, .18));
+        location = new Location(world, .5, 64, .5);
+        TerrainFollowEngine.Result next = step();
+        assertTrue(next.location.getX() < .66, "A block the box does not overlap yet still stops it; x=" + next.location.getX());
     }
 
     @Test

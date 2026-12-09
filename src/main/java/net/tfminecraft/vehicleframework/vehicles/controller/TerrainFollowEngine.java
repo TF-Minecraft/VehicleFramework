@@ -33,6 +33,8 @@ public final class TerrainFollowEngine {
 	private static final double DOWN_RAY_LENGTH = 2.5;
 	private static final double GRAVITY = 0.08;
 	private static final int AIR_MISS_TICKS = 2;
+	/** How far inside the box's side edges the two side step rays run. */
+	private static final double SIDE_RAY_INSET = 0.1;
 	private static final String BODY_BONE = "body";
 	private static final Set<String> loggedMissingProbes = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<String, FollowRuntime> runtime = new ConcurrentHashMap<>();
@@ -170,25 +172,47 @@ public final class TerrainFollowEngine {
 			proposedX = current.getX() + heading.getX() * speed;
 			proposedZ = current.getZ() + heading.getZ() * speed;
 			double look = speed + Math.max(box.getWidthX(), box.getWidthZ()) * 0.5 + 0.25;
-			Location foot = new Location(current.getWorld(), current.getX(), footY + 0.08, current.getZ());
-			RayTraceResult forward = current.getWorld().rayTraceBlocks(
-					foot,
-					heading,
-					look,
-					FluidCollisionMode.NEVER,
-					true);
+			// Centre ray plus one ray along each side of the box: a kerb met by one corner is
+			// still climbed. A wall only stops the move here when its block reports no collision
+			// shape; otherwise the box check below stops at it and lets the vehicle slide along it.
+			double side = Math.max(0.0, Math.min(box.getWidthX(), box.getWidthZ()) * 0.5 - SIDE_RAY_INSET);
+			double[] lanes = side > 1e-6 ? new double[] {0, side, -side} : new double[] {0};
 			boolean blocked = false;
-			if (forward != null && forward.getHitBlock() != null) {
-				double top = collisionTopY(forward.getHitBlock());
+			double highestStep = Double.NaN;
+			for (double lane : lanes) {
+				Location foot = new Location(
+						current.getWorld(),
+						current.getX() - heading.getZ() * lane,
+						footY + 0.08,
+						current.getZ() + heading.getX() * lane);
+				RayTraceResult forward = current.getWorld().rayTraceBlocks(
+						foot,
+						heading,
+						look,
+						FluidCollisionMode.NEVER,
+						true);
+				if (forward == null || forward.getHitBlock() == null) {
+					continue;
+				}
+				Block hitBlock = forward.getHitBlock();
+				double top = stackedTopY(hitBlock);
 				TerrainFollowMath.ForwardObstacle kind = TerrainFollowMath.classifyForward(
 						footY,
 						top,
 						config.getStepHeight());
-				fwdLog = kind.name() + " top=" + String.format("%.3f", top);
+				if (lane == 0) {
+					fwdLog = kind.name() + " top=" + String.format("%.3f", top);
+				}
 				if (kind == TerrainFollowMath.ForwardObstacle.WALL) {
-					blocked = true;
+					blocked |= hitBlock.getCollisionShape().getBoundingBoxes().isEmpty();
 				} else if (kind == TerrainFollowMath.ForwardObstacle.STEP) {
-					stepTopY = top + locOffset;
+					highestStep = Double.isNaN(highestStep) ? top : Math.max(highestStep, top);
+				}
+			}
+			if (!Double.isNaN(highestStep)) {
+				stepTopY = highestStep + locOffset;
+				if (!fwdLog.startsWith("STEP")) {
+					fwdLog += " sideSTEP top=" + String.format("%.3f", highestStep);
 				}
 			}
 			if (!blocked) {
@@ -310,6 +334,9 @@ public final class TerrainFollowEngine {
 			boolean reverse) {
 		double dx = destX - current.getX();
 		double dz = destZ - current.getZ();
+		// A box already wedged into a block may still drive out sideways: level moves ignore the
+		// blocks it overlaps now. Raising and dropping still count them.
+		List<BoundingBox> wedged = Math.hypot(dx, dz) > 1e-9 ? overlappingBoxes(entity, current) : List.of();
 		TerrainFollowMath.KinematicMove move = TerrainFollowMath.raiseThenSlide(
 				dx,
 				dz,
@@ -321,7 +348,8 @@ public final class TerrainFollowEngine {
 				(ox, oz, y) -> destinationBlocked(
 						entity,
 						current,
-						locAt(current, current.getX() + ox, y, current.getZ() + oz)),
+						locAt(current, current.getX() + ox, y, current.getZ() + oz),
+						Math.abs(y - current.getY()) <= 1e-9 ? wedged : List.of()),
 				reverse);
 		Location dest = locAt(
 				current,
@@ -600,7 +628,39 @@ public final class TerrainFollowEngine {
 		return top;
 	}
 
+	/** Obstacle top including a solid block stacked right on it, so a two-high wall is no step. */
+	private static double stackedTopY(Block block) {
+		double top = collisionTopY(block);
+		Location at = block.getLocation();
+		Block above = at.getWorld() == null ? null
+				: at.getWorld().getBlockAt(at.getBlockX(), at.getBlockY() + 1, at.getBlockZ());
+		if (above != null && !above.isPassable() && !above.getCollisionShape().getBoundingBoxes().isEmpty()) {
+			top = Math.max(top, collisionTopY(above));
+		}
+		return top;
+	}
+
+	/** World boxes of the blocks the vehicle's collision box overlaps where it stands now. */
+	private static List<BoundingBox> overlappingBoxes(Entity entity, Location current) {
+		List<BoundingBox> found = new ArrayList<>();
+		collides(entity, current, current, List.of(), found);
+		return found;
+	}
+
 	private static boolean destinationBlocked(Entity entity, Location from, Location dest) {
+		return destinationBlocked(entity, from, dest, List.of());
+	}
+
+	private static boolean destinationBlocked(Entity entity, Location from, Location dest, List<BoundingBox> ignore) {
+		return collides(entity, from, dest, ignore, null);
+	}
+
+	/**
+	 * True when the box moved to {@code dest} overlaps a block shape not in {@code ignore}. With
+	 * {@code found} set it collects every overlapping shape instead of stopping at the first.
+	 */
+	private static boolean collides(
+			Entity entity, Location from, Location dest, List<BoundingBox> ignore, List<BoundingBox> found) {
 		BoundingBox box = entity.getBoundingBox().clone();
 		double dx = dest.getX() - from.getX();
 		double dy = dest.getY() - from.getY();
@@ -608,6 +668,7 @@ public final class TerrainFollowEngine {
 		BoundingBox shifted = box.shift(dx, dy, dz);
 		shifted.expand(-0.05, 0, -0.05);
 		double minY = shifted.getMinY() + 0.08;
+		boolean hit = false;
 		World world = dest.getWorld();
 		int minBx = (int) Math.floor(shifted.getMinX());
 		int maxBx = (int) Math.floor(shifted.getMaxX());
@@ -631,17 +692,26 @@ public final class TerrainFollowEngine {
 						double bmaxY = base.getY() + local.getMaxY();
 						double bminZ = base.getZ() + local.getMinZ();
 						double bmaxZ = base.getZ() + local.getMaxZ();
-						if (TerrainFollowMath.destinationOverlaps(
+						if (!TerrainFollowMath.destinationOverlaps(
 								shifted.getMinX(), shifted.getMaxX(),
 								minY, shifted.getMaxY(),
 								shifted.getMinZ(), shifted.getMaxZ(),
 								bminX, bmaxX, bminY, bmaxY, bminZ, bmaxZ)) {
+							continue;
+						}
+						BoundingBox solid = new BoundingBox(bminX, bminY, bminZ, bmaxX, bmaxY, bmaxZ);
+						if (ignore.contains(solid)) {
+							continue;
+						}
+						if (found == null) {
 							return true;
 						}
+						found.add(solid);
+						hit = true;
 					}
 				}
 			}
 		}
-		return false;
+		return hit;
 	}
 }
