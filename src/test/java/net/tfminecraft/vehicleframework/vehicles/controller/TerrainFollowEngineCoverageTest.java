@@ -134,7 +134,11 @@ class TerrainFollowEngineCoverageTest {
                 boxes = List.of(new BoundingBox(0, 0, 0, 1, 1, 1));
             for (BoundingBox local : boxes) {
                 BoundingBox shape = local.clone().shift(block.cell.x, block.cell.y, block.cell.z);
-                RayTraceResult result = shape.rayTrace(start.toVector(), direction, maxDistance);
+                // Like the server: a ray starting inside a shape hits just past its start.
+                Vector nudged = start.toVector().add(direction.clone().normalize().multiply(.001 * maxDistance));
+                RayTraceResult result = shape.contains(nudged)
+                        ? new RayTraceResult(nudged, BlockFace.UP)
+                        : shape.rayTrace(start.toVector(), direction, maxDistance);
                 if (result == null) continue;
                 double distance = result.getHitPosition().distanceSquared(start.toVector());
                 if (distance < best) {
@@ -255,6 +259,40 @@ class TerrainFollowEngineCoverageTest {
         assertEquals(64, result.location.getY());
         assertTrue(result.location.getX() < .66, "x=" + result.location.getX());
         assertEquals(firstZ + .3, result.location.getZ(), 1e-9);
+    }
+
+    @Test
+    void velocityCarryStopsAtTheWallFaceSoTheGameCannotPushTheBoxIntoIt() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z);
+            solid(1, 65, z);
+        }
+        velocity = new Vector(.1, 0, .05);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(.6, result.location.getX(), 1e-9);
+        assertEquals(.04, result.velocity.getX(), 1e-9, "The carry ends before the shrunk box reaches x 1");
+        assertEquals(.05, result.velocity.getZ(), 1e-9, "The part along the wall is kept");
+        velocity = new Vector(.1, 0, 0);
+        assertEquals(new Vector(.04, 0, 0), step().velocity);
+    }
+
+    @Test
+    void probesInsideATallWallDoNotLiftTheVehicleButProbesInsideAKerbDo() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z);
+            solid(1, 65, z);
+        }
+        bone("fl", new Location(world, 1.2, 64, .3));
+        bone("fr", new Location(world, 1.2, 64, .7));
+        bone("bl", new Location(world, 0, 64, .3));
+        bone("br", new Location(world, 0, 64, .7));
+        config = config(List.of("fl", "fr", "bl", "br"));
+        velocity = new Vector(.05, 0, 0);
+        assertEquals(64, step().location.getY(), 1e-9, "A probe inside a two-high wall is not ground");
+        for (int z = -3; z <= 3; z++) solid(1, 65, z, new BoundingBox[0]);
+        assertTrue(step().location.getY() > 64, "A probe inside a one-block kerb still lifts the vehicle");
     }
 
     @Test

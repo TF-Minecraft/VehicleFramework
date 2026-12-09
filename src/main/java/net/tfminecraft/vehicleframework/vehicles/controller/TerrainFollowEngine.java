@@ -35,6 +35,7 @@ public final class TerrainFollowEngine {
 	private static final int AIR_MISS_TICKS = 2;
 	/** The collision box is this much narrower than the entity box on each side. */
 	private static final double BOX_SHRINK = 0.05;
+	private static final double INSIDE_HIT = 0.01;
 	private static final String BODY_BONE = "body";
 	private static final Set<String> loggedMissingProbes = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<String, FollowRuntime> runtime = new ConcurrentHashMap<>();
@@ -80,6 +81,7 @@ public final class TerrainFollowEngine {
 		BoundingBox box = entity.getBoundingBox();
 		double footY = box.getMinY();
 		double locOffset = current.getY() - footY;
+		double wallTop = footY + config.getStepHeight() + 0.05;
 
 		List<Location> probeStarts = resolveProbeStarts(v, config);
 		List<Location> debugHits = new ArrayList<>();
@@ -92,7 +94,7 @@ public final class TerrainFollowEngine {
 		if (probeStarts.isEmpty()) {
 			Location downStart = bodyDownStart(v, current, config);
 			debugStarts.add(downStart);
-			RayTraceResult down = rayDown(downStart);
+			RayTraceResult down = rayDown(downStart, wallTop);
 			if (down != null) {
 				hitCount = 1;
 				wheelSupportY = down.getHitPosition().getY() + locOffset;
@@ -106,7 +108,7 @@ public final class TerrainFollowEngine {
 			hitY = new double[n];
 			hit = new boolean[n];
 			for (int i = 0; i < n; i++) {
-				RayTraceResult down = rayDown(probeStarts.get(i));
+				RayTraceResult down = rayDown(probeStarts.get(i), wallTop);
 				if (down != null) {
 					hit[i] = true;
 					hitY[i] = down.getHitPosition().getY();
@@ -230,7 +232,7 @@ public final class TerrainFollowEngine {
 					? bodyDownStart(v, current, config)
 					: new Location(current.getWorld(), current.getX(), footY + 0.2, current.getZ());
 			lookaheadY = sampleLookaheadY(
-					lookOrigin, heading, speed * config.getClimbLeadTicks(), locOffset, debugHits);
+					lookOrigin, heading, speed * config.getClimbLeadTicks(), locOffset, wallTop, debugHits);
 		}
 
 		double destYRaw = destY;
@@ -248,7 +250,11 @@ public final class TerrainFollowEngine {
 		DestResolve resolved = resolveDest(
 				entity, current, destX, destY, destZ, contactY, stepTopY, effectiveSnap, config.getStepHeight(), dir);
 		storeGroundedMomentum(rt, current, resolved.dest, heading, speed);
-		Result result = interpolResult(current, resolved.dest, speed, tilt, false);
+		Result interpolated = interpolResult(current, resolved.dest, speed, tilt, false);
+		Result result = new Result(
+				interpolated.location,
+				clearCarry(entity, current, resolved.dest, interpolated.velocity),
+				interpolated.tilt);
 		logStep(
 				v, dir, speed, footY, current, proposedX, proposedZ, fwdLog, destYRaw, destY, hitCount,
 				resolved, result, lookaheadY, effectiveSnap, false, rt);
@@ -413,12 +419,46 @@ public final class TerrainFollowEngine {
 			aabbBlocked = true;
 		}
 		DestResolve resolved = new DestResolve(dest, "air", aabbBlocked);
-		Vector vel = new Vector(rt.vx, rt.vy, rt.vz);
+		Vector vel = clearCarry(entity, current, dest, new Vector(rt.vx, rt.vy, rt.vz));
 		Result result = new Result(dest, vel, null);
 		logStep(
 				v, dir, Math.hypot(rt.vx, rt.vz), footY, current, current.getX() + dx, current.getZ() + dz,
 				"none", destY, destY, hitCount, resolved, result, Double.NaN, 0, true, rt);
 		return result;
+	}
+
+	/**
+	 * After the teleport the game moves the entity by its velocity once more, with its own small
+	 * collision box, so a carry the vehicle's box can't make pushes it into a wall and wedges it.
+	 * Each level axis of the carry is kept only as far as the box fits beyond {@code dest}.
+	 */
+	private static Vector clearCarry(Entity entity, Location current, Location dest, Vector vel) {
+		double vx = vel.getX();
+		double vz = vel.getZ();
+		if (Math.hypot(vx, vz) < 1e-9
+				|| !destinationBlocked(entity, current, locAt(current, dest.getX() + vx, dest.getY(), dest.getZ() + vz))) {
+			return vel;
+		}
+		double cx = carryAlong(entity, current, dest, vx, 0);
+		double cz = carryAlong(entity, current, locAt(current, dest.getX() + cx, dest.getY(), dest.getZ()), 0, vz);
+		return new Vector(cx, vel.getY(), cz);
+	}
+
+	/** The part of a one-axis carry ({@code ax} or {@code az}, the other 0) the box can make from {@code from}. */
+	private static double carryAlong(Entity entity, Location current, Location from, double ax, double az) {
+		double signed = ax + az;
+		double len = Math.abs(signed);
+		if (len < 1e-9) {
+			return 0;
+		}
+		double far = TerrainFollowMath.farthestUnblocked(
+				len,
+				TerrainFollowMath.SLIDE_STEP,
+				d -> destinationBlocked(
+						entity,
+						current,
+						locAt(current, from.getX() + ax * d / len, from.getY(), from.getZ() + az * d / len)));
+		return signed * far / len;
 	}
 
 	private static void storeGroundedMomentum(
@@ -434,7 +474,8 @@ public final class TerrainFollowEngine {
 	}
 
 	private static double sampleLookaheadY(
-			Location origin, Vector heading, double lookahead, double locOffset, List<Location> debugHits) {
+			Location origin, Vector heading, double lookahead, double locOffset, double wallTop,
+			List<Location> debugHits) {
 		if (origin == null || origin.getWorld() == null || heading == null || lookahead < 1e-6) {
 			return Double.NaN;
 		}
@@ -444,7 +485,7 @@ public final class TerrainFollowEngine {
 		for (int i = 0; i < fractions.length; i++) {
 			double dist = lookahead * fractions[i];
 			Location start = origin.clone().add(heading.getX() * dist, 0, heading.getZ() * dist);
-			RayTraceResult down = rayDown(start);
+			RayTraceResult down = rayDown(start, wallTop);
 			if (down != null) {
 				hit[i] = true;
 				hitY[i] = down.getHitPosition().getY();
@@ -544,7 +585,7 @@ public final class TerrainFollowEngine {
 		}
 	}
 
-	private static RayTraceResult rayDown(Location start) {
+	private static RayTraceResult rayDown(Location start, double wallTop) {
 		RayTraceResult down = start.getWorld().rayTraceBlocks(
 				start,
 				new Vector(0, -1, 0),
@@ -552,6 +593,12 @@ public final class TerrainFollowEngine {
 				FluidCollisionMode.ALWAYS,
 				true);
 		if (!isValidGroundHit(down)) {
+			return null;
+		}
+		// A ray that starts inside a block reports a hit where it starts. That is ground only when
+		// the block is a step the vehicle may climb: inside a taller wall it would lift the vehicle
+		// up the wall face a little every tick.
+		if (start.getY() - down.getHitPosition().getY() < INSIDE_HIT && stackedTopY(down.getHitBlock()) > wallTop) {
 			return null;
 		}
 		return down;
