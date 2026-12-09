@@ -180,7 +180,7 @@ public final class TerrainFollowEngine {
 			// Side lanes run at the collision box's widest reach across the heading, just inside it.
 			double side = Math.max(0.0,
 					(box.getWidthX() * 0.5 - BOX_SHRINK) * Math.abs(heading.getZ())
-					+ (box.getWidthZ() * 0.5 - BOX_SHRINK) * Math.abs(heading.getX()) - 0.001);
+					+ (box.getWidthZ() * 0.5 - BOX_SHRINK) * Math.abs(heading.getX()) - 1e-4);
 			double[] lanes = side > 1e-6 ? new double[] {0, side, -side} : new double[] {0};
 			boolean blocked = false;
 			double highestStep = Double.NaN;
@@ -196,22 +196,21 @@ public final class TerrainFollowEngine {
 						look,
 						FluidCollisionMode.NEVER,
 						true);
-				if (forward == null || forward.getHitBlock() == null) {
-					continue;
-				}
-				Block hitBlock = forward.getHitBlock();
-				double top = stackedTopY(hitBlock);
-				TerrainFollowMath.ForwardObstacle kind = TerrainFollowMath.classifyForward(
-						footY,
-						top,
-						config.getStepHeight());
-				if (lane == 0) {
-					fwdLog = kind.name() + " top=" + String.format("%.3f", top);
-				}
-				if (kind == TerrainFollowMath.ForwardObstacle.WALL) {
-					blocked |= hitBlock.getCollisionShape().getBoundingBoxes().isEmpty();
-				} else if (kind == TerrainFollowMath.ForwardObstacle.STEP) {
-					highestStep = Double.isNaN(highestStep) ? top : Math.max(highestStep, top);
+				Block hitBlock = forward == null ? null : forward.getHitBlock();
+				if (hitBlock != null) {
+					double top = stackedTopY(hitBlock);
+					TerrainFollowMath.ForwardObstacle kind = TerrainFollowMath.classifyForward(
+							footY,
+							top,
+							config.getStepHeight());
+					if (lane == 0) {
+						fwdLog = kind.name() + " top=" + String.format("%.3f", top);
+					}
+					if (kind == TerrainFollowMath.ForwardObstacle.WALL) {
+						blocked |= hitBlock.getCollisionShape().getBoundingBoxes().isEmpty();
+					} else if (kind == TerrainFollowMath.ForwardObstacle.STEP) {
+						highestStep = Double.isNaN(highestStep) ? top : Math.max(highestStep, top);
+					}
 				}
 			}
 			if (!Double.isNaN(highestStep)) {
@@ -340,9 +339,9 @@ public final class TerrainFollowEngine {
 		double dx = destX - current.getX();
 		double dz = destZ - current.getZ();
 		// A box already wedged into a block may still drive out level: a block it overlaps now
-		// only stops a level move that takes the box deeper into it. Raising and dropping still
-		// count it, so the climb unstick rules stay as they were.
-		Map<BoundingBox, Double> wedged = Math.hypot(dx, dz) > 1e-9 ? overlappingBoxes(entity, current) : Map.of();
+		// only stops a level move with any part toward it along its shortest way out. Raising and
+		// dropping still count it, so the climb unstick rules stay as they were.
+		Map<BoundingBox, Vector> wedged = Math.hypot(dx, dz) > 1e-9 ? overlappingBoxes(entity, current) : Map.of();
 		TerrainFollowMath.KinematicMove move = TerrainFollowMath.raiseThenSlide(
 				dx,
 				dz,
@@ -646,9 +645,12 @@ public final class TerrainFollowEngine {
 		return top;
 	}
 
-	/** World boxes of the blocks the vehicle's collision box overlaps where it stands now, with the overlap volume. */
-	private static Map<BoundingBox, Double> overlappingBoxes(Entity entity, Location current) {
-		Map<BoundingBox, Double> found = new HashMap<>();
+	/**
+	 * World boxes of the blocks the vehicle's collision box overlaps where it stands now, each
+	 * with its way out: a unit X or Z vector along which the box leaves that block soonest.
+	 */
+	private static Map<BoundingBox, Vector> overlappingBoxes(Entity entity, Location current) {
+		Map<BoundingBox, Vector> found = new HashMap<>();
 		collides(entity, current, current, Map.of(), found);
 		return found;
 	}
@@ -658,19 +660,19 @@ public final class TerrainFollowEngine {
 	}
 
 	private static boolean destinationBlocked(
-			Entity entity, Location from, Location dest, Map<BoundingBox, Double> wedged) {
+			Entity entity, Location from, Location dest, Map<BoundingBox, Vector> wedged) {
 		return collides(entity, from, dest, wedged, null);
 	}
 
 	/**
 	 * True when the box moved to {@code dest} overlaps a block shape. A shape in {@code wedged}
-	 * counts only when the box would overlap more of it than the volume stored there. With
-	 * {@code found} set it collects every overlapping shape and its overlap volume instead of
-	 * stopping at the first.
+	 * counts only when the move has a part against the way out stored for it. With
+	 * {@code found} set it collects every overlapping shape and its way out instead of stopping
+	 * at the first.
 	 */
 	private static boolean collides(
-			Entity entity, Location from, Location dest, Map<BoundingBox, Double> wedged,
-			Map<BoundingBox, Double> found) {
+			Entity entity, Location from, Location dest, Map<BoundingBox, Vector> wedged,
+			Map<BoundingBox, Vector> found) {
 		BoundingBox box = entity.getBoundingBox().clone();
 		double dx = dest.getX() - from.getX();
 		double dy = dest.getY() - from.getY();
@@ -710,22 +712,33 @@ public final class TerrainFollowEngine {
 							continue;
 						}
 						BoundingBox solid = new BoundingBox(bminX, bminY, bminZ, bmaxX, bmaxY, bmaxZ);
-						double volume = (Math.min(shifted.getMaxX(), bmaxX) - Math.max(shifted.getMinX(), bminX))
-								* (Math.min(shifted.getMaxY(), bmaxY) - Math.max(minY, bminY))
-								* (Math.min(shifted.getMaxZ(), bmaxZ) - Math.max(shifted.getMinZ(), bminZ));
-						Double before = wedged.get(solid);
-						if (before != null && volume <= before + 1e-9) {
+						Vector out = wedged.get(solid);
+						if (out != null && dx * out.getX() + dz * out.getZ() >= -1e-9) {
 							continue;
 						}
 						if (found == null) {
 							return true;
 						}
-						found.put(solid, volume);
+						found.put(solid, wayOut(shifted, bminX, bmaxX, bminZ, bmaxZ));
 						hit = true;
 					}
 				}
 			}
 		}
 		return hit;
+	}
+
+	/** Unit X or Z vector along which the box clears the block with the shortest level move. */
+	static Vector wayOut(BoundingBox box, double bminX, double bmaxX, double bminZ, double bmaxZ) {
+		double plusX = bmaxX - box.getMinX();
+		double minusX = box.getMaxX() - bminX;
+		double plusZ = bmaxZ - box.getMinZ();
+		double minusZ = box.getMaxZ() - bminZ;
+		double bestX = Math.min(plusX, minusX);
+		double bestZ = Math.min(plusZ, minusZ);
+		if (bestX <= bestZ) {
+			return new Vector(plusX < minusX ? 1 : -1, 0, 0);
+		}
+		return new Vector(0, 0, plusZ < minusZ ? 1 : -1);
 	}
 }

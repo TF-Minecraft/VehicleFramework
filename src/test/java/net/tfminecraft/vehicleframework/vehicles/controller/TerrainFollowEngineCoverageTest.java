@@ -294,6 +294,20 @@ class TerrainFollowEngineCoverageTest {
         assertEquals(.7, step().location.getX(), 1e-9);
         velocity = new Vector(-.4, 0, 0);
         assertEquals(.3, step().location.getX(), 1e-9);
+        location.setX(.95);
+        velocity = new Vector(.6, 0, 0);
+        assertEquals(.95, step().location.getX(), 1e-9, "A nose spanning the whole wall must not pass through it");
+        velocity = new Vector(-.4, 0, 0);
+        assertEquals(.55, step().location.getX(), 1e-9);
+    }
+
+    @Test
+    void wayOutIsTheShortestLevelAxisAwayFromTheBlock() {
+        BoundingBox box = new BoundingBox(.15, 64, .15, .85, 65, .85);
+        assertEquals(new Vector(-1, 0, 0), TerrainFollowEngine.wayOut(box, .8, 1.05, -2, 3));
+        assertEquals(new Vector(1, 0, 0), TerrainFollowEngine.wayOut(box, -1, .2, -2, 3));
+        assertEquals(new Vector(0, 0, 1), TerrainFollowEngine.wayOut(box, -1, 2, 0, .18));
+        assertEquals(new Vector(0, 0, -1), TerrainFollowEngine.wayOut(box, -1, 2, .8, 1));
     }
 
     @Test
