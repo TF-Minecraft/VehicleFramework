@@ -283,6 +283,36 @@ class TerrainFollowEngineCoverageTest {
     }
 
     @Test
+    void wedgedNoseCannotDriveDeeperThroughAThinWallButCanBackOut() {
+        floor(63);
+        for (int z = -3; z <= 3; z++) {
+            solid(1, 64, z, new BoundingBox(0, 0, 0, .25, 1, 1));
+            solid(1, 65, z, new BoundingBox(0, 0, 0, .25, 1, 1));
+        }
+        location.setX(.7);
+        velocity = new Vector(.6, 0, 0);
+        assertEquals(.7, step().location.getX(), 1e-9);
+        velocity = new Vector(-.4, 0, 0);
+        assertEquals(.3, step().location.getX(), 1e-9);
+    }
+
+    @Test
+    void rearWedgedInATallWallStillClimbsAKerbAhead() {
+        floor(63);
+        for (int z = -3; z <= 3; z++)
+            for (int y = 64; y <= 66; y++) solid(0, y, z, new BoundingBox(0, 0, 0, .2, 1, 1));
+        solid(1, 64, 0, new BoundingBox(0, 0, .75, 1, .5, 1));
+        double highest = location.getY();
+        for (int tick = 0; tick < 4; tick++) {
+            velocity = new Vector(.6, 0, 0);
+            apply(step());
+            highest = Math.max(highest, location.getY());
+        }
+        assertEquals(64.5, highest, 1e-9);
+        assertTrue(location.getX() > 1.5, "x=" + location.getX());
+    }
+
+    @Test
     void reportedForwardHitWithoutCollisionShapeConservativelyStopsAtBlockTop() {
         floor(63);
         Block reported = terrain(1, 64, 0).block;

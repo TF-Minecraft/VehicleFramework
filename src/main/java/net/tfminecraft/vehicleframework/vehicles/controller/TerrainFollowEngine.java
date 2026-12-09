@@ -1,7 +1,9 @@
 package net.tfminecraft.vehicleframework.vehicles.controller;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -33,8 +35,8 @@ public final class TerrainFollowEngine {
 	private static final double DOWN_RAY_LENGTH = 2.5;
 	private static final double GRAVITY = 0.08;
 	private static final int AIR_MISS_TICKS = 2;
-	/** How far inside the box's side edges the two side step rays run. */
-	private static final double SIDE_RAY_INSET = 0.1;
+	/** The collision box is this much narrower than the entity box on each side. */
+	private static final double BOX_SHRINK = 0.05;
 	private static final String BODY_BONE = "body";
 	private static final Set<String> loggedMissingProbes = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<String, FollowRuntime> runtime = new ConcurrentHashMap<>();
@@ -175,7 +177,10 @@ public final class TerrainFollowEngine {
 			// Centre ray plus one ray along each side of the box: a kerb met by one corner is
 			// still climbed. A wall only stops the move here when its block reports no collision
 			// shape; otherwise the box check below stops at it and lets the vehicle slide along it.
-			double side = Math.max(0.0, Math.min(box.getWidthX(), box.getWidthZ()) * 0.5 - SIDE_RAY_INSET);
+			// Side lanes run at the collision box's widest reach across the heading, just inside it.
+			double side = Math.max(0.0,
+					(box.getWidthX() * 0.5 - BOX_SHRINK) * Math.abs(heading.getZ())
+					+ (box.getWidthZ() * 0.5 - BOX_SHRINK) * Math.abs(heading.getX()) - 0.001);
 			double[] lanes = side > 1e-6 ? new double[] {0, side, -side} : new double[] {0};
 			boolean blocked = false;
 			double highestStep = Double.NaN;
@@ -334,9 +339,10 @@ public final class TerrainFollowEngine {
 			boolean reverse) {
 		double dx = destX - current.getX();
 		double dz = destZ - current.getZ();
-		// A box already wedged into a block may still drive out sideways: level moves ignore the
-		// blocks it overlaps now. Raising and dropping still count them.
-		List<BoundingBox> wedged = Math.hypot(dx, dz) > 1e-9 ? overlappingBoxes(entity, current) : List.of();
+		// A box already wedged into a block may still drive out level: a block it overlaps now
+		// only stops a level move that takes the box deeper into it. Raising and dropping still
+		// count it, so the climb unstick rules stay as they were.
+		Map<BoundingBox, Double> wedged = Math.hypot(dx, dz) > 1e-9 ? overlappingBoxes(entity, current) : Map.of();
 		TerrainFollowMath.KinematicMove move = TerrainFollowMath.raiseThenSlide(
 				dx,
 				dz,
@@ -349,7 +355,7 @@ public final class TerrainFollowEngine {
 						entity,
 						current,
 						locAt(current, current.getX() + ox, y, current.getZ() + oz),
-						Math.abs(y - current.getY()) <= 1e-9 ? wedged : List.of()),
+						Math.abs(y - current.getY()) <= 1e-9 ? wedged : Map.of()),
 				reverse);
 		Location dest = locAt(
 				current,
@@ -640,33 +646,37 @@ public final class TerrainFollowEngine {
 		return top;
 	}
 
-	/** World boxes of the blocks the vehicle's collision box overlaps where it stands now. */
-	private static List<BoundingBox> overlappingBoxes(Entity entity, Location current) {
-		List<BoundingBox> found = new ArrayList<>();
-		collides(entity, current, current, List.of(), found);
+	/** World boxes of the blocks the vehicle's collision box overlaps where it stands now, with the overlap volume. */
+	private static Map<BoundingBox, Double> overlappingBoxes(Entity entity, Location current) {
+		Map<BoundingBox, Double> found = new HashMap<>();
+		collides(entity, current, current, Map.of(), found);
 		return found;
 	}
 
 	private static boolean destinationBlocked(Entity entity, Location from, Location dest) {
-		return destinationBlocked(entity, from, dest, List.of());
+		return destinationBlocked(entity, from, dest, Map.of());
 	}
 
-	private static boolean destinationBlocked(Entity entity, Location from, Location dest, List<BoundingBox> ignore) {
-		return collides(entity, from, dest, ignore, null);
+	private static boolean destinationBlocked(
+			Entity entity, Location from, Location dest, Map<BoundingBox, Double> wedged) {
+		return collides(entity, from, dest, wedged, null);
 	}
 
 	/**
-	 * True when the box moved to {@code dest} overlaps a block shape not in {@code ignore}. With
-	 * {@code found} set it collects every overlapping shape instead of stopping at the first.
+	 * True when the box moved to {@code dest} overlaps a block shape. A shape in {@code wedged}
+	 * counts only when the box would overlap more of it than the volume stored there. With
+	 * {@code found} set it collects every overlapping shape and its overlap volume instead of
+	 * stopping at the first.
 	 */
 	private static boolean collides(
-			Entity entity, Location from, Location dest, List<BoundingBox> ignore, List<BoundingBox> found) {
+			Entity entity, Location from, Location dest, Map<BoundingBox, Double> wedged,
+			Map<BoundingBox, Double> found) {
 		BoundingBox box = entity.getBoundingBox().clone();
 		double dx = dest.getX() - from.getX();
 		double dy = dest.getY() - from.getY();
 		double dz = dest.getZ() - from.getZ();
 		BoundingBox shifted = box.shift(dx, dy, dz);
-		shifted.expand(-0.05, 0, -0.05);
+		shifted.expand(-BOX_SHRINK, 0, -BOX_SHRINK);
 		double minY = shifted.getMinY() + 0.08;
 		boolean hit = false;
 		World world = dest.getWorld();
@@ -700,13 +710,17 @@ public final class TerrainFollowEngine {
 							continue;
 						}
 						BoundingBox solid = new BoundingBox(bminX, bminY, bminZ, bmaxX, bmaxY, bmaxZ);
-						if (ignore.contains(solid)) {
+						double volume = (Math.min(shifted.getMaxX(), bmaxX) - Math.max(shifted.getMinX(), bminX))
+								* (Math.min(shifted.getMaxY(), bmaxY) - Math.max(minY, bminY))
+								* (Math.min(shifted.getMaxZ(), bmaxZ) - Math.max(shifted.getMinZ(), bminZ));
+						Double before = wedged.get(solid);
+						if (before != null && volume <= before + 1e-9) {
 							continue;
 						}
 						if (found == null) {
 							return true;
 						}
-						found.add(solid);
+						found.put(solid, volume);
 						hit = true;
 					}
 				}

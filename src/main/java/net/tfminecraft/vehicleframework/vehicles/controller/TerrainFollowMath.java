@@ -234,7 +234,11 @@ public final class TerrainFollowMath {
 
 		boolean wantedMove = dist > 1e-6;
 		boolean headingFull = false;
-		boolean holdForStep = !Double.isNaN(stepTopY) && y < stepTopY - 0.02;
+		// Hold level movement for a step only while the raise can happen. When something blocks
+		// the raise (and there was no back-off), the level move goes ahead and the box check stops
+		// it at the step, so a wedged or low-ceilinged vehicle is not frozen in place.
+		boolean raiseBlocked = !Double.isNaN(climbTo) && !raiseOk && !path.startsWith("back");
+		boolean holdForStep = !Double.isNaN(stepTopY) && y < stepTopY - 0.02 && !raiseBlocked;
 		if (dist > 1e-9 && blocked != null && !holdForStep) {
 			final double baseX = ox;
 			final double baseZ = oz;
