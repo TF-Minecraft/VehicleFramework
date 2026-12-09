@@ -293,4 +293,15 @@ class TerrainFollowMathTest {
 		assertEquals(0.0, move.slideDist(), 1e-9);
 		assertEquals("stay", move.path);
 	}
+
+	@Test
+	void raiseThenSlide_stepUnderLowCeiling_stillMovesLevel() {
+		// A ceiling blocks any raise; the step itself starts 0.3 ahead.
+		TerrainFollowMath.OffsetYBlocked lowCeiling = (ox, oz, y) -> y > 160.0 + 1e-6 || ox > 0.3;
+		TerrainFollowMath.KinematicMove move = TerrainFollowMath.raiseThenSlide(
+				0.4, 0.3, 160.0, 160.0, 160.0, 160.5, 0.25, lowCeiling, false);
+		assertEquals(160.0, move.y, 1e-9);
+		assertTrue(move.slideDist() > 0.25, "path=" + move.path + " dist=" + move.slideDist());
+		assertTrue(move.offsetX <= 0.3 + 1e-9);
+	}
 }

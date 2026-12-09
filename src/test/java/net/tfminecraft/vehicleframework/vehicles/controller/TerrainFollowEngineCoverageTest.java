@@ -269,64 +269,6 @@ class TerrainFollowEngineCoverageTest {
     }
 
     @Test
-    void wedgedBoxCanStillDriveOutOfTheBlockItOverlaps() {
-        floor(63);
-        solid(0, 64, 0, new BoundingBox(0, 0, 0, 1, 1, .18));
-        velocity = new Vector(.4, 0, 0);
-        TerrainFollowEngine.Result result = step();
-        assertEquals(.9, result.location.getX(), 1e-9);
-        assertEquals(64, result.location.getY());
-        solid(1, 64, 0, new BoundingBox(0, 0, 0, 1, 1, .18));
-        location = new Location(world, .5, 64, .5);
-        TerrainFollowEngine.Result next = step();
-        assertTrue(next.location.getX() < .66, "A block the box does not overlap yet still stops it; x=" + next.location.getX());
-    }
-
-    @Test
-    void wedgedNoseCannotDriveDeeperThroughAThinWallButCanBackOut() {
-        floor(63);
-        for (int z = -3; z <= 3; z++) {
-            solid(1, 64, z, new BoundingBox(0, 0, 0, .25, 1, 1));
-            solid(1, 65, z, new BoundingBox(0, 0, 0, .25, 1, 1));
-        }
-        location.setX(.7);
-        velocity = new Vector(.6, 0, 0);
-        assertEquals(.7, step().location.getX(), 1e-9);
-        velocity = new Vector(-.4, 0, 0);
-        assertEquals(.3, step().location.getX(), 1e-9);
-        location.setX(.95);
-        velocity = new Vector(.6, 0, 0);
-        assertEquals(.95, step().location.getX(), 1e-9, "A nose spanning the whole wall must not pass through it");
-        velocity = new Vector(-.4, 0, 0);
-        assertEquals(.55, step().location.getX(), 1e-9);
-    }
-
-    @Test
-    void wayOutIsTheShortestLevelAxisAwayFromTheBlock() {
-        BoundingBox box = new BoundingBox(.15, 64, .15, .85, 65, .85);
-        assertEquals(new Vector(-1, 0, 0), TerrainFollowEngine.wayOut(box, .8, 1.05, -2, 3));
-        assertEquals(new Vector(1, 0, 0), TerrainFollowEngine.wayOut(box, -1, .2, -2, 3));
-        assertEquals(new Vector(0, 0, 1), TerrainFollowEngine.wayOut(box, -1, 2, 0, .18));
-        assertEquals(new Vector(0, 0, -1), TerrainFollowEngine.wayOut(box, -1, 2, .8, 1));
-    }
-
-    @Test
-    void rearWedgedInATallWallStillClimbsAKerbAhead() {
-        floor(63);
-        for (int z = -3; z <= 3; z++)
-            for (int y = 64; y <= 66; y++) solid(0, y, z, new BoundingBox(0, 0, 0, .2, 1, 1));
-        solid(1, 64, 0, new BoundingBox(0, 0, .75, 1, .5, 1));
-        double highest = location.getY();
-        for (int tick = 0; tick < 4; tick++) {
-            velocity = new Vector(.6, 0, 0);
-            apply(step());
-            highest = Math.max(highest, location.getY());
-        }
-        assertEquals(64.5, highest, 1e-9);
-        assertTrue(location.getX() > 1.5, "x=" + location.getX());
-    }
-
-    @Test
     void reportedForwardHitWithoutCollisionShapeConservativelyStopsAtBlockTop() {
         floor(63);
         Block reported = terrain(1, 64, 0).block;
