@@ -245,6 +245,16 @@ class TerrainFollowEngineCoverageTest {
     }
 
     @Test
+    void kerbBetweenTheCentreAndTheSideOfTheBoxIsClimbed() {
+        floor(63);
+        solid(1, 64, 0, new BoundingBox(0, 0, .6, 1, .5, .7));
+        velocity = new Vector(.6, 0, 0);
+        TerrainFollowEngine.Result result = step();
+        assertEquals(64.5, result.location.getY(), 1e-9);
+        assertEquals(1.1, result.location.getX(), 1e-9);
+    }
+
+    @Test
     void wallMetAtAnAngleLetsTheVehicleSlideAlongIt() {
         floor(63);
         for (int z = -3; z <= 3; z++) {

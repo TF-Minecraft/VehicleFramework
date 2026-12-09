@@ -36,6 +36,7 @@ public final class TerrainFollowEngine {
 	/** The collision box is this much narrower than the entity box on each side. */
 	private static final double BOX_SHRINK = 0.05;
 	private static final double INSIDE_HIT = 0.01;
+	private static final double MAX_LANE_GAP = 0.25;
 	private static final String BODY_BONE = "body";
 	private static final Set<String> loggedMissingProbes = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<String, FollowRuntime> runtime = new ConcurrentHashMap<>();
@@ -174,15 +175,20 @@ public final class TerrainFollowEngine {
 			proposedX = current.getX() + heading.getX() * speed;
 			proposedZ = current.getZ() + heading.getZ() * speed;
 			double look = speed + Math.max(box.getWidthX(), box.getWidthZ()) * 0.5 + 0.25;
-			// Centre ray plus one ray along each side of the box: a kerb met by one corner is
-			// still climbed. A wall only stops the move here when its block reports no collision
+			// Rays across the whole width of the box, at most MAX_LANE_GAP apart: a kerb met by one
+			// corner or between the centre and a side is still climbed. A wall only stops the move here when its block reports no collision
 			// shape; otherwise the box check below stops at it and lets the vehicle slide along it.
 			// Side lanes run at the collision box's widest reach across the heading, just past the
 			// shrunk edge the box check uses, so any kerb that check would meet is seen here first.
 			double side = Math.max(0.0,
 					(box.getWidthX() * 0.5 - BOX_SHRINK) * Math.abs(heading.getZ())
 					+ (box.getWidthZ() * 0.5 - BOX_SHRINK) * Math.abs(heading.getX()) + 1e-4);
-			double[] lanes = side > 1e-6 ? new double[] {0, side, -side} : new double[] {0};
+			int perSide = side > 1e-6 ? (int) Math.ceil(side / MAX_LANE_GAP) : 0;
+			double[] lanes = new double[1 + 2 * perSide];
+			for (int i = 1; i <= perSide; i++) {
+				lanes[2 * i - 1] = side * i / perSide;
+				lanes[2 * i] = -side * i / perSide;
+			}
 			boolean blocked = false;
 			double highestStep = Double.NaN;
 			for (double lane : lanes) {
