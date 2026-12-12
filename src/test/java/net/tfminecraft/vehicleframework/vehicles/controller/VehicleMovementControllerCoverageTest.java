@@ -863,8 +863,8 @@ class VehicleMovementControllerCoverageTest {
     @Test
     void balloonClimbAndDescentPreserveHorizontalVelocityAndSetDelta() {
         Balloon balloon = component(Component.BALLOON, Balloon.class);
-        when(balloon.getLift()).thenReturn(.4);
-        when(balloon.getBaseLift()).thenReturn(.2);
+        when(balloon.getClimbLift()).thenReturn(.4);
+        when(balloon.getClimbSpeed()).thenReturn(.2);
         controller.input(player, Input.UP);
         assertEquals(new Vector(.4, .4, .2), velocity);
         verify(balloon).setDelta(.4);
@@ -882,8 +882,8 @@ class VehicleMovementControllerCoverageTest {
         controller.input(player, Input.UP);
         controller.input(player, Input.DOWN);
         Balloon balloon = component(Component.BALLOON, Balloon.class);
-        when(balloon.getLift()).thenReturn(-.1);
-        when(balloon.getBaseLift()).thenReturn(-.1);
+        when(balloon.getClimbLift()).thenReturn(-.1);
+        when(balloon.getClimbSpeed()).thenReturn(-.1);
         controller.input(player, Input.UP);
         controller.input(player, Input.DOWN);
         verify(entity, never()).setVelocity(any());
