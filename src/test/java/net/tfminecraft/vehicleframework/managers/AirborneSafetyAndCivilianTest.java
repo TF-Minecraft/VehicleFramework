@@ -96,10 +96,18 @@ class AirborneSafetyAndCivilianTest {
         doReturn(flying).when(vehicle).getCurrentState();
         assertTrue(vehicle.isAirborne());
 
-        // Stabilize with throttle, balloon, and entity
+        // Stabilize with throttle, access panel, balloon, and entity
         Throttle throttle = new Throttle("Throttle", 100, -20, null);
         throttle.setThrottle(80);
         doReturn(throttle).when(vehicle).getThrottle();
+
+        net.tfminecraft.vehicleframework.vehicles.util.AccessPanel panel =
+                new net.tfminecraft.vehicleframework.vehicles.util.AccessPanel();
+        panel.setSpeed(0.7);
+        panel.setReverse(true);
+        Field panelField = ActiveVehicle.class.getDeclaredField("panel");
+        panelField.setAccessible(true);
+        panelField.set(vehicle, panel);
 
         Balloon balloon = mock(Balloon.class);
         doReturn(true).when(vehicle).hasComponent(net.tfminecraft.vehicleframework.enums.Component.BALLOON);
@@ -112,11 +120,14 @@ class AirborneSafetyAndCivilianTest {
 
         vehicle.stabilizeOnPilotDisconnect();
         assertEquals(0, throttle.getCurrent());
+        assertEquals(0.0, panel.getSpeed(), 1e-9);
+        assertFalse(panel.isReverse());
         verify(balloon).setDelta(0.0);
         verify(entity).setVelocity(new Vector(0, 0, 0));
 
-        // Stabilize safely when throttle, balloon, and entity are absent
+        // Stabilize safely when throttle, panel, balloon, and entity are absent
         doReturn(null).when(vehicle).getThrottle();
+        panelField.set(vehicle, null);
         doReturn(false).when(vehicle).hasComponent(net.tfminecraft.vehicleframework.enums.Component.BALLOON);
         entityField.set(vehicle, null);
         assertDoesNotThrow(vehicle::stabilizeOnPilotDisconnect);

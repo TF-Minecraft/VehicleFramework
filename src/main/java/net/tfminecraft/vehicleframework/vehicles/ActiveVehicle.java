@@ -246,11 +246,15 @@ public class ActiveVehicle {
 		return current != null && current.getType() == State.FLYING;
 	}
 
-	/** Zero throttle, balloon vertical delta, and velocity so an airborne vehicle hovers/stops safely. */
+	/** Zero throttle, cached speed, balloon vertical delta, and velocity so an airborne vehicle hovers/stops safely. */
 	public void stabilizeOnPilotDisconnect() {
 		Throttle throttle = getThrottle();
 		if (throttle != null) {
 			throttle.setThrottle(0);
+		}
+		if (panel != null) {
+			panel.setSpeed(0);
+			panel.setReverse(false);
 		}
 		if (hasComponent(Component.BALLOON)) {
 			((Balloon) getComponent(Component.BALLOON)).setDelta(0.0);

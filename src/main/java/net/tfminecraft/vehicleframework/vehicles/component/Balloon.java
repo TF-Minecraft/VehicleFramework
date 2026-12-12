@@ -22,7 +22,7 @@ public class Balloon extends VehicleComponent {
     public Balloon(ConfigurationSection config) {
         super(Component.BALLOON, config);
         lift = config.getDouble("lift", 0.5);
-        climbSpeed = config.getDouble("climb-speed", lift);
+        climbSpeed = Math.max(0.0, config.getDouble("climb-speed", lift));
     }
 
     public Balloon(Balloon another, ActiveVehicle v, ActiveModel m, IncompleteComponent ic) {

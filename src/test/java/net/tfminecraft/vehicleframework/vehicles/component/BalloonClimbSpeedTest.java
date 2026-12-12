@@ -55,4 +55,15 @@ class BalloonClimbSpeedTest {
         assertEquals(-0.8, active.getLift(), 1e-9);
         assertTrue(active.getClimbLift() < 0);
     }
+
+    @Test
+    void negativeClimbSpeedOverrideIsClampedToZero() {
+        YamlConfiguration cfg = new YamlConfiguration();
+        cfg.set("health", 100.0);
+        cfg.set("lift", 0.2);
+        cfg.set("climb-speed", -0.4);
+
+        Balloon template = new Balloon(cfg);
+        assertEquals(0.0, template.getClimbSpeed(), 1e-9);
+    }
 }
