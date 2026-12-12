@@ -39,6 +39,8 @@ public class Vehicle {
 	protected boolean fixed;
 	
 	protected boolean towable;
+
+	protected boolean civilian;
 	
 	//Components
 	protected ComponentHandler componentHandler;
@@ -87,6 +89,7 @@ public class Vehicle {
 		name = config.getString("name", key);
 		fixed = config.getBoolean("fixed", false);
 		towable = config.getBoolean("towable", false);
+		civilian = config.getBoolean("civilian", false);
 		if(!config.contains("model")) VFLogger.log(key+" does not contain a model field");
 		model = config.getString("model");
 		if(config.contains("icon")) icon = VehicleIcon.load(key, config.getConfigurationSection("icon"));
@@ -185,6 +188,10 @@ public class Vehicle {
 	
 	public boolean isTowable() {
 		return towable;
+	}
+
+	public boolean isCivilian() {
+		return civilian;
 	}
 
 

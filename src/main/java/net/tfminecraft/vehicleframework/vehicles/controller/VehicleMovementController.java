@@ -401,7 +401,7 @@ public class VehicleMovementController implements MovementInterface{
 		if(!v.getSeat(p).getType().equals(SeatType.CAPTAIN)) return;
 		if (!v.hasComponent(Component.BALLOON)) return;
 		Balloon balloon = (Balloon) v.getComponent(Component.BALLOON);
-		double lift = balloon.getLift();
+		double lift = balloon.getClimbLift();
 		if (lift < 0) return;
 		Vector velocity = v.getEntity().getVelocity();
 		velocity.setY(lift);
@@ -413,7 +413,7 @@ public class VehicleMovementController implements MovementInterface{
 		if(!v.getSeat(p).getType().equals(SeatType.CAPTAIN)) return;
 		if (!v.hasComponent(Component.BALLOON)) return;
 		Balloon balloon = (Balloon) v.getComponent(Component.BALLOON);
-		double lift = balloon.getBaseLift();
+		double lift = balloon.getClimbSpeed();
 		if (lift < 0) return;
 		Vector velocity = v.getEntity().getVelocity();
 		if(velocity.getY() < -lift) return;

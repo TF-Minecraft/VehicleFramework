@@ -35,6 +35,7 @@ import net.tfminecraft.vehicleframework.enums.Component;
 import net.tfminecraft.vehicleframework.enums.CustomAction;
 import net.tfminecraft.vehicleframework.enums.Keybind;
 import net.tfminecraft.vehicleframework.enums.SeatType;
+import net.tfminecraft.vehicleframework.enums.State;
 import net.tfminecraft.vehicleframework.enums.VehicleDeath;
 import net.tfminecraft.vehicleframework.enums.VehicleRemoveReason;
 import net.tfminecraft.vehicleframework.data.VehicleRemovePayload;
@@ -45,6 +46,7 @@ import net.tfminecraft.vehicleframework.util.ConditionChecker;
 import net.tfminecraft.vehicleframework.util.LoadedArea;
 import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.util.VehicleEntityCleanup;
+import net.tfminecraft.vehicleframework.vehicles.component.Balloon;
 import net.tfminecraft.vehicleframework.vehicles.component.Engine;
 import net.tfminecraft.vehicleframework.vehicles.component.fuel.FuelTank;
 import net.tfminecraft.vehicleframework.vehicles.component.GearedEngine;
@@ -93,6 +95,8 @@ public class ActiveVehicle {
 	protected boolean fixed;
 	
 	protected boolean towable;
+
+	protected boolean civilian;
 	
 	protected ActiveModel model;
 	protected Entity entity;
@@ -164,6 +168,7 @@ public class ActiveVehicle {
 		model = m;
 		fixed = stored.isFixed();
 		towable = stored.isTowable();
+		civilian = stored.isCivilian();
 		id = stored.getId();
 		name = stored.getName();
 		icon = stored.getIcon();
@@ -230,6 +235,29 @@ public class ActiveVehicle {
 	
 	public boolean isTowable() {
 		return towable;
+	}
+
+	public boolean isCivilian() {
+		return civilian;
+	}
+
+	public boolean isAirborne() {
+		VehicleState current = getCurrentState();
+		return current != null && current.getType() == State.FLYING;
+	}
+
+	/** Zero throttle, balloon vertical delta, and velocity so an airborne vehicle hovers/stops safely. */
+	public void stabilizeOnPilotDisconnect() {
+		Throttle throttle = getThrottle();
+		if (throttle != null) {
+			throttle.setThrottle(0);
+		}
+		if (hasComponent(Component.BALLOON)) {
+			((Balloon) getComponent(Component.BALLOON)).setDelta(0.0);
+		}
+		if (entity != null) {
+			entity.setVelocity(new Vector(0, 0, 0));
+		}
 	}
 	
 	public AccessPanel getAccessPanel() {

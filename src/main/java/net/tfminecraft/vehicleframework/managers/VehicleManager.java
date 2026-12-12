@@ -150,8 +150,11 @@ public class VehicleManager implements Listener{
 
 	private Set<Entity> damagedEntities = new HashSet<>();
 	private final Set<String> mountReloading = ConcurrentHashMap.newKeySet();
+	static final long AIRBORNE_DISMOUNT_CONFIRM_MS = 2000L;
+
 	private final Map<UUID, Boolean> packetSneak = new ConcurrentHashMap<>();
 	private final Map<UUID, Long> mountedLeftClickAt = new ConcurrentHashMap<>();
+	private final Map<UUID, Long> pendingAirborneDismount = new ConcurrentHashMap<>();
 
 	public void setDamaged(Entity e, boolean damaged) {
 		if (damaged) {
@@ -448,6 +451,7 @@ public class VehicleManager implements Listener{
 		if (p != null) {
 			packetSneak.remove(p.getUniqueId());
 			mountedLeftClickAt.remove(p.getUniqueId());
+			pendingAirborneDismount.remove(p.getUniqueId());
 		}
 	}
 
@@ -812,6 +816,7 @@ public class VehicleManager implements Listener{
 		Player p = e.getPlayer();
 		packetSneak.remove(p.getUniqueId());
 		mountedLeftClickAt.remove(p.getUniqueId());
+		pendingAirborneDismount.remove(p.getUniqueId());
 		if (VehicleFramework.getPacketListener() != null) {
 			VehicleFramework.getPacketListener().unregisterPlayer(p);
 		}
@@ -821,6 +826,9 @@ public class VehicleManager implements Listener{
 		for (Map.Entry<Entity, ActiveVehicle> entry : vehicles.entrySet()) {
         	ActiveVehicle v = entry.getValue();
             if(v.isPassenger(p, false)) {
+            	if (v.isAirborne() && v.getSeatHandler() != null && v.getSeatHandler().isCaptain(p)) {
+            		v.stabilizeOnPilotDisconnect();
+            	}
             	v.dismountPassenger(p, false);
             	return;
             }
@@ -1209,6 +1217,9 @@ public class VehicleManager implements Listener{
 			return;
 		}
 		if(e.getSlot() == 26) {
+			if (!confirmAirborneDismount(p, v, System.currentTimeMillis())) {
+				return;
+			}
 			v.dismountPassenger(p, false);
 			return;
 		}
@@ -1413,6 +1424,23 @@ public class VehicleManager implements Listener{
 		c.close(e.getView().getTopInventory());
 	}
 	
+	boolean confirmAirborneDismount(Player p, ActiveVehicle v, long nowMs) {
+		if (!v.isAirborne()) {
+			pendingAirborneDismount.remove(p.getUniqueId());
+			return true;
+		}
+		Long expiresAt = pendingAirborneDismount.get(p.getUniqueId());
+		if (expiresAt != null && nowMs <= expiresAt) {
+			pendingAirborneDismount.remove(p.getUniqueId());
+			return true;
+		}
+		pendingAirborneDismount.put(p.getUniqueId(), nowMs + AIRBORNE_DISMOUNT_CONFIRM_MS);
+		p.sendActionBar(net.kyori.adventure.text.Component.text(
+				"Airborne! Click Dismount again within 2s to dismount.",
+				net.kyori.adventure.text.format.NamedTextColor.RED));
+		return false;
+	}
+
 	public void inputPacket(Player p, float sideways, float forward, boolean space, boolean sneak) {
 	    ActiveVehicle vehicle = activeVehicle.get(p);
 	    if (vehicle == null) return;
