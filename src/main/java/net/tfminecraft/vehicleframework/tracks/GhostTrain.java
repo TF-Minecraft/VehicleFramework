@@ -34,6 +34,8 @@ public final class GhostTrain {
 	final double[] reaches;
 	double frontWheel;
 	double rearWheel;
+	// A stopped train can be behind its playback clock when its chunk unloads.
+	private Double heldS;
 	final ThrottleTape tape;
 	TapeTimetable.Clock clock;
 	final Map<UUID, Boolean> routes = new LinkedHashMap<>();
@@ -116,6 +118,12 @@ public final class GhostTrain {
 			// place() prunes switches beyond the car centres between updates.
 			switchesAhead(registry);
 		}
+		if (heldS != null) {
+			holdIfBlocked(registry, heldS);
+			if (heldS != null) {
+				return List.of();
+			}
+		}
 		TapeTimetable.Advance advance = TapeTimetable.advance(tape, clock, ticks, Cache.trainDockMinStopTicks,
 				checkDamage ? (a, b) -> blocked(registry, a, b) : null);
 		int from = clock.cursor();
@@ -130,6 +138,23 @@ public final class GhostTrain {
 			fuel = Math.max(0, fuel - burn * multiplier * Cache.trainGhostFuel);
 		}
 		return advance.stops();
+	}
+
+	/** Check the entire move to the recorded position on the arm the tape takes.
+	 * Keep the actual position and the tape clock separately until repair. */
+	void holdIfBlocked(TrackRegistry registry, double actual) {
+		switchesAhead(registry);
+		TapeTimetable.Place target = TapeTimetable.place(tape, clock, registry);
+		TrackSpline spline = TapeTimetable.track(registry, target.splineId());
+		if (spline == null) {
+			return;
+		}
+		double delta = ThrottleTape.along(actual, target.s(), spline.length(), spline.isLoop());
+		double travel = delta * target.orientation();
+		TrainRoute.Position start = new TrainRoute.Position(spline.getId(), actual, target.orientation());
+		boolean blocked = new TrainRoute(registry, routes).damagedUnder(start,
+				frontWheel + Math.max(0, travel), rearWheel + Math.max(0, -travel));
+		heldS = blocked ? actual : null;
 	}
 
 	// Check every interval before committing its clock, fuel or station events. A tape can
@@ -189,11 +214,11 @@ public final class GhostTrain {
 
 	/** What a step changes, so a step that would run into another train can be taken back. */
 	record State(TapeTimetable.Clock clock, Map<UUID, Boolean> routes, double fuel, int reserve, int consumed,
-			List<Spot> spots) {
+			List<Spot> spots, Double heldS) {
 	}
 
 	State state() {
-		return new State(clock, new LinkedHashMap<>(routes), fuel, reserve, consumed, spots);
+		return new State(clock, new LinkedHashMap<>(routes), fuel, reserve, consumed, spots, heldS);
 	}
 
 	void restore(State state) {
@@ -204,6 +229,7 @@ public final class GhostTrain {
 		reserve = state.reserve();
 		consumed = state.consumed();
 		spots = state.spots();
+		heldS = state.heldS();
 	}
 
 	// Pushing, the cars run ahead of the locomotive onto the switches it is about to take.
@@ -258,7 +284,7 @@ public final class GhostTrain {
 			return null;
 		}
 		TrainRoute route = new TrainRoute(registry, routes);
-		TrainRoute.Position at = new TrainRoute.Position(leadTrack.getId(), lead.s(), lead.orientation());
+		TrainRoute.Position at = new TrainRoute.Position(leadTrack.getId(), heldS == null ? lead.s() : heldS, lead.orientation());
 		int bodyTravel = lead.sign() * lead.orientation();
 		Map<UUID, Boolean> used = new HashMap<>();
 		List<Spot> out = new ArrayList<>();
@@ -301,6 +327,9 @@ public final class GhostTrain {
 		}
 		json.put("offsets", offsetList);
 		json.put("reaches", reachList);
+		if (heldS != null) {
+			json.put("heldS", heldS);
+		}
 		json.put("frontWheel", frontWheel);
 		json.put("rearWheel", rearWheel);
 		json.put("cursor", (long) clock.cursor());
@@ -372,6 +401,7 @@ public final class GhostTrain {
 				json.get("fuelPath") == null ? null : String.valueOf(json.get("fuelPath")),
 				(int) number(json.get("fuelPerItem"), 0), (int) number(json.get("reserve"), 0));
 		ghost.fuelCars = fuelCars;
+		ghost.heldS = json.get("heldS") instanceof Number held ? held.doubleValue() : null;
 		ghost.frontWheel = number(json.get("frontWheel"), ghost.frontWheel);
 		ghost.rearWheel = number(json.get("rearWheel"), ghost.rearWheel);
 		return ghost;

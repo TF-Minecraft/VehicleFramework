@@ -228,17 +228,8 @@ public final class TrainGhosts {
 		ghost.frontWheel = train.leadingWheel(1);
 		ghost.rearWheel = layout.offsets()[cars.size() - 1]
 				- layout.cars().getLast().getTrainHandler().leadingWheel(-1);
-		// Resynchronising a tape can move the train several blocks. Never let
-		// conversion to an unloaded run carry any wheel past damaged track.
 		if (registry.hasDamage()) {
-			TapeTimetable.Place target = TapeTimetable.place(tape, ghost.clock, registry);
-			double delta = ThrottleTape.along(train.getS(), target.s(), spline.length(), spline.isLoop());
-			double travel = delta * target.orientation();
-			TrainRoute.Position start = new TrainRoute.Position(spline.getId(), train.getS(), target.orientation());
-			if (new TrainRoute(registry, layout.routes()).damagedUnder(start,
-					ghost.frontWheel + Math.max(0, travel), ghost.rearWheel + Math.max(0, -travel))) {
-				return null;
-			}
+			ghost.holdIfBlocked(registry, train.getS());
 		}
 		return ghost;
 	}

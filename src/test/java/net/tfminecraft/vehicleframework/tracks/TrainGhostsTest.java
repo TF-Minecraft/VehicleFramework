@@ -509,9 +509,20 @@ class TrainGhostsTest {
 		TrackSpline rail = TrackSpline.fromPoints(line.getId(), "world", false, List.of(
 				new double[]{0,64,0}, new double[]{0,64,109}, new double[]{0,64,110}, new double[]{0,64,400}));
 		registry.replace(rail.withSegment(1, rail.segment(1).withBroken(true)));
-		assertNull(TrainGhosts.capture(live.loco, live.train.layout()));
+		GhostTrain captured = TrainGhosts.capture(live.loco, live.train.layout());
+		GhostTrain ghost = GhostTrain.fromJson(captured.toJson(), captured.tape);
+		assertEquals(107, ghost.place(registry).getFirst().s(), 1e-8);
+		ghost.run(10, registry);
+		assertEquals(107, ghost.place(registry).getFirst().s(), 1e-8);
+		GhostTrain.State held = ghost.state();
 		registry.replace(rail);
-		assertNotNull(TrainGhosts.capture(live.loco, live.train.layout()));
+		ghost.run(10, registry);
+		assertTrue(ghost.place(registry).getFirst().s() > 110);
+		ghost.restore(held);
+		assertEquals(107, ghost.place(registry).getFirst().s(), 1e-8);
+		registry.delete(line.getId());
+		ghost.holdIfBlocked(registry, 107);
+		assertNull(ghost.place(registry));
 	}
 
 	private Live live(boolean gearedEngine) {

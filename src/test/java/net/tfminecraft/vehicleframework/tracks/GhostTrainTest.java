@@ -107,6 +107,19 @@ class GhostTrainTest {
 	}
 
 	@Test
+	void captureUsesTheUpcomingTurnoutBeforeTheFrontWheelReachesIt() {
+		GhostTrain ghost = ghost(45, 2);
+		ghost.clock = new TapeTimetable.Clock(3, 0);
+		ghost.frontWheel = 11;
+		registry.replace(branch.withSegment(0, branch.segment(0).withBroken(true)));
+		ghost.holdIfBlocked(registry, 48.9);
+		assertEquals(48.9, ghost.place(registry).getFirst().s(), 1e-8);
+		registry.replace(branch);
+		ghost.run(1, registry);
+		assertEquals(50, ghost.place(registry).getFirst().s(), 1e-8);
+	}
+
+	@Test
 	void ghostTakesHealthyTurnoutWhenStemBreakStartsAtFrog() {
 		TrackSpline rail = TrackSpline.fromPoints(stem.getId(), "world", false,
 				List.of(new double[]{0,64,0}, new double[]{0,64,60}, new double[]{0,64,100}));
