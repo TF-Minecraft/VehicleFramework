@@ -114,10 +114,6 @@ public final class GhostTrain {
 			return List.of();
 		}
 		boolean checkDamage = registry != null && registry.hasDamage();
-		if (checkDamage) {
-			// place() prunes switches beyond the car centres between updates.
-			switchesAhead(registry);
-		}
 		if (heldS != null) {
 			holdIfBlocked(registry, heldS);
 			if (heldS != null) {
@@ -167,6 +163,9 @@ public final class GhostTrain {
 		if (first == null || last == null) {
 			return false; // Missing track is handled by place().
 		}
+		// A single update may traverse several tape intervals. Look ahead from this
+		// interval, including the movement before the foremost wheel reaches a frog.
+		switchesAhead(registry, from.cursor(), Math.abs(b.s() - a.s()));
 		double front = frontWheel, rear = rearWheel;
 		TrainRoute route = new TrainRoute(registry, routes);
 		TrainRoute.Position start = new TrainRoute.Position(first.getId(), a.s(), a.orientation());
@@ -234,14 +233,18 @@ public final class GhostTrain {
 
 	// Pushing, the cars run ahead of the locomotive onto the switches it is about to take.
 	private void switchesAhead(TrackRegistry registry) {
-		double length = 0;
+		switchesAhead(registry, clock.cursor(), 0);
+	}
+
+	private void switchesAhead(TrackRegistry registry, int cursor, double travel) {
+		double length = Math.max(frontWheel, rearWheel);
 		for (int i = 0; i < offsets.length; i++) {
 			length = Math.max(length, offsets[i] + reaches[i]);
 		}
 		double went = 0;
-		for (int k = 0; k < LOOK_AHEAD && went <= length; k++) {
-			ThrottleTape.Sample a = tape.sample(clock.cursor() + k);
-			ThrottleTape.Sample b = tape.sample(clock.cursor() + k + 1);
+		for (int k = 0; k < LOOK_AHEAD && went <= length + travel; k++) {
+			ThrottleTape.Sample a = tape.sample(cursor + k);
+			ThrottleTape.Sample b = tape.sample(cursor + k + 1);
 			crossed(registry, a, b);
 			went += Math.min(Math.abs(b.s - a.s), 4);
 		}

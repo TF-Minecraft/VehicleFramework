@@ -503,6 +503,19 @@ class TrainGhostsTest {
 	}
 
 	@Test
+	void middleCarCanExtendTheSweptWheelSpanAtEitherEnd() {
+		Live live = live(false);
+		ActiveVehicle last = mock(ActiveVehicle.class);
+		when(last.getTrainHandler()).thenReturn(mock(TrainHandler.class));
+		when(live.car.getTrainHandler().leadingWheel(-1)).thenReturn(-6.0);
+		when(live.car.getTrainHandler().leadingWheel(1)).thenReturn(5.0);
+		TrainHandler.Layout layout = new TrainHandler.Layout(List.of(live.loco, live.car, last),
+				new double[]{0, 2, 4}, new double[]{1, 1, 1}, Map.of());
+		assertEquals(8, layout.wheelExtent(-1));
+		assertEquals(3, layout.wheelExtent(1));
+	}
+
+	@Test
 	void captureCannotResynchroniseAcrossDamage() {
 		Live live = live(false);
 		when(live.train.getS()).thenReturn(107.0);

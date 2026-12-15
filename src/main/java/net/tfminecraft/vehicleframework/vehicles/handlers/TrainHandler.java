@@ -750,6 +750,15 @@ public class TrainHandler {
 	 * along the track, how far each reaches to its couplers, and the switches they are on.
 	 */
 	public record Layout(List<ActiveVehicle> cars, double[] offsets, double[] reaches, Map<UUID, Boolean> routes) {
+		/** Outermost support over the whole consist, measured from the locomotive centre. */
+		public double wheelExtent(int direction) {
+			double extent = 0;
+			for (int i = 0; i < cars.size(); i++) {
+				double wheel = cars.get(i).getTrainHandler().leadingWheel(direction) - offsets[i];
+				extent = Math.max(extent, direction * wheel);
+			}
+			return extent;
+		}
 	}
 
 	public Layout layout() {
@@ -1236,16 +1245,6 @@ public class TrainHandler {
 		return offset;
 	}
 
-	private boolean damagedUnder(List<CarPlacement> cars) {
-		if (cars.isEmpty() || !VehicleFramework.getTrackRegistry().hasDamage()) { return false; }
-		double rear = 0;
-		for (int i = 1; i < cars.size(); i++) {
-			rear += spacing(cars.get(i - 1).vehicle.getTrainHandler(), cars.get(i).vehicle.getTrainHandler());
-		}
-		rear -= cars.getLast().vehicle.getTrainHandler().leadingWheel(-1);
-		return route().damagedUnder(position(), leadingWheel(1), rear);
-	}
-
 	/** Retain each occupied switch, including adjacent switches spanned by one consist. */
 	private void retainRoutes(List<CarPlacement> cars, Map<UUID, Boolean> used) {
 		TrackRegistry registry = VehicleFramework.getTrackRegistry();
@@ -1552,12 +1551,16 @@ public class TrainHandler {
 		double step = distance / steps;
 		int direction = distance < 0 ? -1 : 1;
 		double moved = 0;
-		boolean blocked = damagedUnder(accepted);
+		Layout wheels = VehicleFramework.getTrackRegistry().hasDamage() ? layout() : null;
+		double front = wheels == null ? 0 : wheels.wheelExtent(1);
+		double rear = wheels == null ? 0 : wheels.wheelExtent(-1);
+		boolean blocked = wheels != null && route().damagedUnder(position(), front, rear);
 		boolean trackEnd = blocked;
 		edgeBlocked = false;
 		for (int i = 0; !blocked && i < steps; i++) {
 			StepState before = stepState();
-			Position lead = leadingPosition(accepted, direction);
+			Position lead = wheels == null ? leadingPosition(accepted, direction)
+					: route().walk(position(), direction > 0 ? front : -rear).position();
 			TrainRoute.Walk leading = route().walk(lead, step, true, true);
 			if (leading.broken()) {
 				blocked = true;

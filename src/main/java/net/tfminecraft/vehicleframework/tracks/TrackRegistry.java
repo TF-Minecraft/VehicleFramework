@@ -94,6 +94,7 @@ public final class TrackRegistry {
 	}
 
 	public void loadFromDisk() {
+		store.flush();
 		splines.clear();
 		version++;
 		junctions.clear();
