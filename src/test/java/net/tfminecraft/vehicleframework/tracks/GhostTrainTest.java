@@ -92,6 +92,11 @@ class GhostTrainTest {
 	@Test
 	void unrelatedDamageDoesNotBlockTheTurnoutOrChangeMissingTrackHandling() {
 		TrackSpline other = line(100);
+		TrackSpline spur = line(110);
+		store.saveJunction("world", new TrackJunction(UUID.randomUUID(), other.getId(), 20, 1,
+				TrackJunction.Side.RIGHT, spur.getId(), true, 3));
+		registry.loadFromDisk();
+		assertTrue(registry.junctions().size() >= 2);
 		registry.replace(other.withSegment(0, other.segment(0).withBroken(true)));
 		GhostTrain ghost = ghost(45, 2);
 		ghost.run(105, registry);

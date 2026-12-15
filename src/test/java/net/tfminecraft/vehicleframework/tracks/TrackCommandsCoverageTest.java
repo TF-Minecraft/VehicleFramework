@@ -616,6 +616,7 @@ class TrackCommandsCoverageTest {
             TrackSpline rail = rail();
             tracks.put(rail.getId(), rail.withSegment(0, rail.segment(0).withBroken(true)));
         }
+        TrackCommands.repairAt(player, new Location(world, 8, 67, 8));
         TrackCommands.repairAt(player, start());
         pieces.verify(() -> TrackPieces.consumeOne(player), never());
         digTarget(building, DigResult.none());
