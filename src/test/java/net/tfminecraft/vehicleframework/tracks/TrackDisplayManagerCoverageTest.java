@@ -776,6 +776,10 @@ class TrackDisplayManagerCoverageTest {
         fx.verify(() -> TrackFx.hitNear(new Location(world, 8, 64.25, 8)));
         assertTrue(interact(player, display.entity, EquipmentSlot.HAND).isCancelled());
         commands.verify(() -> TrackCommands.markEnd(player, aimed));
+        when(player.isSneaking()).thenReturn(true);
+        interact(player, display.entity, EquipmentSlot.HAND);
+        commands.verify(() -> TrackCommands.repair(eq(player), any(UUID.class), eq(0)));
+        when(player.isSneaking()).thenReturn(false);
         commands.when(() -> TrackCommands.skipDuplicateToolUse(player)).thenReturn(true);
         punch(player, display.entity);
         commands.verify(() -> TrackCommands.markStart(player, aimed), times(1));
@@ -792,6 +796,16 @@ class TrackDisplayManagerCoverageTest {
         commands.when(() -> TrackCommands.skipDuplicateToolUse(player)).thenReturn(true);
         punch(player, display.entity);
         commands.verify(() -> TrackCommands.digAt(player, new Location(world, 8, 64.25, 8)), times(1));
+    }
+
+    @Test
+    void activeConstructionCannotYieldSalvage() {
+        TrackSpline rail = rail();
+        animation.when(() -> TrackBuildAnimator.isBuilding(rail.getId())).thenReturn(true);
+        manager.breakInRadius(new Location(world, 8, 64, 8), 3);
+        punch(player(), external(rail.getId().toString(), 0, 1).entity);
+        verify(registry, never()).replace(any());
+        pieces.verifyNoInteractions();
     }
 
     @Test

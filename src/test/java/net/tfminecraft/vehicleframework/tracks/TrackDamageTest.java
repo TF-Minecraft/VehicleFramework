@@ -75,6 +75,29 @@ class TrackDamageTest {
 	}
 
 	@Test
+	void activeWorkAndClosedLoopsAreNotExtendable() {
+		TrackRegistry registry = new TrackRegistry(folder.toFile());
+		TrackSpline line = registry.replace(line(30));
+		try (var animator = org.mockito.Mockito.mockStatic(TrackBuildAnimator.class)) {
+			animator.when(() -> TrackBuildAnimator.isBuilding(line.getId())).thenReturn(true);
+			assertThrows(TrackLayException.class, () -> registry.lay("world", 0,64,29, 0,64,49));
+			assertThrows(TrackLayException.class, () -> registry.layBranch(line.getId(), 15, 1, "world", null, 5,64,40));
+		}
+		registry.replace(line.promotedLoop(30));
+		assertTrue(registry.findEnd("world", 0, 64, 29).isEmpty());
+	}
+
+	@Test
+	void legacyPartialSegmentListAndZeroLengthLoopEdge() {
+		TrackSpline open = line(4);
+		TrackSpline partial = new TrackSpline(open.getId(), "world", false, open.getSamples(), List.of());
+		assertFalse(partial.segment(2).broken);
+		TrackSpline loop = TrackSpline.fromPoints(UUID.randomUUID(), "world", true,
+				List.of(new double[]{0,64,0}, new double[]{0,64,1}, new double[]{0,64,0}));
+		assertFalse(loop.withSegment(2, loop.segment(2).withBroken(true)).advance(0, 1).stoppedAtBreak);
+	}
+
+	@Test
 	void automaticSeamCannotPayOutAnUnpaidPiece() {
 		TrackSpline loop = line(4).promotedLoop(3);
 		TrackSegment seam = TrackSpline.fromJson(loop.toJson()).segment(3);

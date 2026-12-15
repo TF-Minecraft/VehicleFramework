@@ -266,6 +266,12 @@ public final class GhostTrain {
 			TrackPose pose = TrainRoute.facing(track.sampleAt(car.s()), car.orientation());
 			out.add(new Spot(car.splineId(), car.s(), car.orientation(), bodyTravel * car.orientation(), pose));
 		}
+		// A centre can clear a frog before its last wheel. Until that wheel clears
+		// it, damage checks must follow the same arm the car actually used.
+		if (!routes.isEmpty()) {
+			used.putAll(route.walk(at, frontWheel).junctions());
+			used.putAll(route.walk(at, -rearWheel).junctions());
+		}
 		routes.keySet().retainAll(used.keySet());
 		spots = out;
 		return out;

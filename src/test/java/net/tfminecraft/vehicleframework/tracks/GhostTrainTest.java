@@ -90,6 +90,18 @@ class GhostTrainTest {
 	}
 
 	@Test
+	void unrelatedDamageDoesNotBlockTheTurnoutOrChangeMissingTrackHandling() {
+		TrackSpline other = line(100);
+		registry.replace(other.withSegment(0, other.segment(0).withBroken(true)));
+		GhostTrain ghost = ghost(45, 2);
+		ghost.run(105, registry);
+		assertEquals(branch.getId().toString(), TapeTimetable.place(ghost.tape, ghost.clock, registry).splineId());
+		registry.delete(branch.getId());
+		ghost.run(1, registry);
+		assertNull(ghost.place(registry));
+	}
+
+	@Test
 	void damagedTurnoutHoldsTheGhostOnTheStem() {
 		GhostTrain ghost = ghost(45, 2);
 		registry.replace(branch.withSegment(0, branch.segment(0).withBroken(true)));
@@ -205,6 +217,19 @@ class GhostTrainTest {
 		assertFalse(free.stalled());
 		free.run(60, registry);
 		assertEquals(0, free.fuel, 1e-9);
+	}
+
+	@Test
+	void switchIsHeldUntilTheLastWheelClearsIt() {
+		GhostTrain ghost = ghost(50, 10);
+		ghost.routes.put(junction.id, true);
+		// The two centres are 9 and 1 blocks along the branch, but the rear axle is still on the stem.
+		ghost.clock = new TapeTimetable.Clock(4, 8);
+		ghost.place(registry);
+		assertEquals(Boolean.TRUE, ghost.routes.get(junction.id));
+		ghost.clock = new TapeTimetable.Clock(4, 16);
+		ghost.place(registry);
+		assertTrue(ghost.routes.isEmpty());
 	}
 
 	@Test

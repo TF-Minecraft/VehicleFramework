@@ -600,6 +600,31 @@ class TrackCommandsCoverageTest {
     }
 
     @Test
+    void partiallyPaidPrependKeepsTheSuffix() throws Exception {
+        TrackSpline rail = rail();
+        lays(TrackLayResult.of(TrackLayResult.Kind.PREPEND, rail, rail.xyz(), 2).withBefore(rail));
+        pieces.when(() -> TrackPieces.consumeUpTo(player, 2)).thenReturn(1);
+        TrackCommands.finish(player, start(), end());
+        verify(registry).persistPoints(eq(rail.getId()), anyList(), eq(true));
+    }
+
+    @Test
+    void refusesAmbiguousRepairsAndDiggingDuringConstruction() {
+        TrackCommands.repairAt(player, null);
+        TrackSpline building = rail();
+        for (int i = 0; i < 2; i++) {
+            TrackSpline rail = rail();
+            tracks.put(rail.getId(), rail.withSegment(0, rail.segment(0).withBroken(true)));
+        }
+        TrackCommands.repairAt(player, start());
+        pieces.verify(() -> TrackPieces.consumeOne(player), never());
+        digTarget(building, DigResult.none());
+        animation.when(() -> TrackBuildAnimator.isBuilding(building.getId())).thenReturn(true);
+        TrackCommands.digAt(player, start());
+        verify(registry, never()).digAt(any(), anyInt(), any());
+    }
+
+    @Test
     void partiallyPaidAppendPersistsAffordablePointsAndReportsIncompleteTrack() throws Exception {
         TrackSpline rail = rail();
         TrackLayResult result = TrackLayResult.of(TrackLayResult.Kind.APPEND, rail, rail.xyz(), 2).withBefore(rail);
