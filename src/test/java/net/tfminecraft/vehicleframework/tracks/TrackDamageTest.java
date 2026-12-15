@@ -55,6 +55,26 @@ class TrackDamageTest {
 	}
 
 	@Test
+	void cannotRestartIntoABreakButCanBackAway() {
+		TrackSpline rail = line(12).withSegment(5, new TrackSegment(5, true, 0));
+		assertTrue(rail.advance(5, 1).stoppedAtBreak);
+		assertTrue(rail.advance(6, -1).stoppedAtBreak);
+		assertTrue(rail.advance(5.5, 10).stoppedAtBreak);
+		assertEquals(5.5, rail.advance(5.5, -1).s);
+		assertFalse(rail.advance(5, -1).stoppedAtBreak);
+		assertFalse(rail.advance(6, 1).stoppedAtBreak);
+		TrackRegistry registry = new TrackRegistry(folder.toFile());
+		registry.replace(rail);
+		TrainRoute route = new TrainRoute(registry, java.util.Map.of());
+		TrainRoute.Position at = new TrainRoute.Position(rail.getId(), 8, 1);
+		assertTrue(route.damagedUnder(at, 1, 4));
+		assertFalse(route.damagedUnder(at, 1, 2));
+		TrackSpline loop = line(4).promotedLoop(3).withSegment(3, new TrackSegment(3, true, 0));
+		assertTrue(loop.advance(0, -1).stoppedAtBreak);
+		assertFalse(loop.advance(0, 1).stoppedAtBreak);
+	}
+
+	@Test
 	void automaticSeamCannotPayOutAnUnpaidPiece() {
 		TrackSpline loop = line(4).promotedLoop(3);
 		TrackSegment seam = TrackSpline.fromJson(loop.toJson()).segment(3);

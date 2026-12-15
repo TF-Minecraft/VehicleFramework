@@ -104,7 +104,8 @@ public final class GhostTrain {
 		if (stalled()) {
 			return List.of();
 		}
-		TapeTimetable.Advance advance = TapeTimetable.advance(tape, clock, ticks, Cache.trainDockMinStopTicks);
+		TapeTimetable.Advance advance = TapeTimetable.advance(tape, clock, ticks, Cache.trainDockMinStopTicks,
+				registry != null && registry.hasDamage() ? (a, b) -> blocked(registry, a, b) : null);
 		int from = clock.cursor();
 		int to = advance.clock().cursor();
 		for (int i = from; i != to; i = (i + 1) % tape.size()) {
@@ -117,6 +118,60 @@ public final class GhostTrain {
 			fuel = Math.max(0, fuel - burn * multiplier * Cache.trainGhostFuel);
 		}
 		return advance.stops();
+	}
+
+	// Check every interval before committing its clock, fuel or station events. A tape can
+	// cross several edges, a switch or even a complete circuit in one server update.
+	private boolean blocked(TrackRegistry registry, TapeTimetable.Clock from, TapeTimetable.Clock to) {
+		TapeTimetable.Place a = TapeTimetable.place(tape, from, registry);
+		TapeTimetable.Place b = TapeTimetable.place(tape, to, registry);
+		TrackSpline first = TapeTimetable.track(registry, a.splineId());
+		TrackSpline last = TapeTimetable.track(registry, b.splineId());
+		if (first == null || last == null) {
+			return false; // Missing track is handled by place().
+		}
+		double front = 0, rear = 0;
+		for (int i = 0; i < offsets.length; i++) {
+			front = Math.max(front, reaches[i] - offsets[i]);
+			rear = Math.max(rear, reaches[i] + offsets[i]);
+		}
+		TrainRoute route = new TrainRoute(registry, routes);
+		TrainRoute.Position start = new TrainRoute.Position(first.getId(), a.s(), a.orientation());
+		if (first == last) {
+			double distance = ThrottleTape.along(a.s(), b.s(), first.length(), first.isLoop()) * a.orientation();
+			return route.damagedUnder(start, front + Math.max(0, distance), rear + Math.max(0, -distance));
+		}
+		// A switch transition jumps from one tape sample to another. Check both legs,
+		// including the part between the last sample on each line and the frog.
+		TrackJunction nearest = null;
+		double shortest = Double.POSITIVE_INFINITY;
+		for (TrackJunction j : registry.junctions()) {
+			boolean leavingStem = first.getId().equals(j.stemSplineId) && last.getId().equals(j.branchSplineId);
+			if (!leavingStem && !(last.getId().equals(j.stemSplineId) && first.getId().equals(j.branchSplineId))) {
+				continue;
+			}
+			double distance = Math.abs(toFrog(first, a.s(), j)) + Math.abs(toFrog(last, b.s(), j));
+			if (distance < shortest) {
+				nearest = j;
+				shortest = distance;
+			}
+		}
+		TrainRoute.Position end = new TrainRoute.Position(last.getId(), b.s(), b.orientation());
+		if (nearest != null) {
+			Map<UUID, Boolean> choices = new HashMap<>(routes);
+			choices.put(nearest.id, true);
+			route = new TrainRoute(registry, choices);
+			if (first.advance(a.s(), toFrog(first, a.s(), nearest)).stoppedAtBreak
+					|| last.advance(b.s(), toFrog(last, b.s(), nearest)).stoppedAtBreak) {
+				return true;
+			}
+		}
+		return route.damagedUnder(start, front, rear) || route.damagedUnder(end, front, rear);
+	}
+
+	private static double toFrog(TrackSpline track, double s, TrackJunction junction) {
+		double frog = track.getId().equals(junction.stemSplineId) ? junction.s : junction.branchFrogS(track.length());
+		return ThrottleTape.along(s, frog, track.length(), track.isLoop());
 	}
 
 	/** What a step changes, so a step that would run into another train can be taken back. */

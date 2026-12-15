@@ -57,6 +57,30 @@ class GhostTrainTest {
 				new ThrottleTape.Sample(15, 1, 100, 20, b, junction.id.toString(), 1)));
 	}
 
+	@Test
+	void damageStopsTheClockBeforeCrossingAndRepairResumesIt() {
+		GhostTrain ghost = ghost(45, 2);
+		TrackSpline rail = TrackSpline.fromPoints(stem.getId(), "world", false, List.of(
+				new double[]{0,64,0}, new double[]{0,64,45}, new double[]{0,64,46}, new double[]{0,64,100}));
+		registry.replace(rail.withSegment(1, rail.segment(1).withBroken(true)));
+		assertTrue(ghost.run(200, registry).isEmpty());
+		assertEquals(40, TapeTimetable.place(ghost.tape, ghost.clock, registry).s(), 1e-8);
+		TapeTimetable.Clock held = ghost.clock;
+		assertTrue(ghost.run(200, registry).isEmpty());
+		assertEquals(held, ghost.clock);
+		registry.replace(rail);
+		ghost.run(20, registry);
+		assertEquals(50, TapeTimetable.place(ghost.tape, ghost.clock, registry).s(), 1e-8);
+	}
+
+	@Test
+	void damagedTurnoutHoldsTheGhostOnTheStem() {
+		GhostTrain ghost = ghost(45, 2);
+		registry.replace(branch.withSegment(0, branch.segment(0).withBroken(true)));
+		assertTrue(ghost.run(200, registry).isEmpty());
+		assertEquals(stem.getId().toString(), TapeTimetable.place(ghost.tape, ghost.clock, registry).splineId());
+	}
+
 	private GhostTrain ghost(double fuel, int reserve) {
 		return new GhostTrain("world", List.of("loco", "car"), List.of("a", "a"), new double[] {0, 8},
 				new double[] {3, 3}, tape(), new TapeTimetable.Clock(0, 0), Map.of(), fuel, true, 2, true, 50,

@@ -36,6 +36,16 @@ public final class TrackRegistry {
 	// Bumped on every change to the splines or junctions, so a standing train can tell its
 	// placements still hold. Changed only on the server thread.
 	private volatile long version;
+	private long damageVersion = -1;
+	private boolean damaged;
+
+	public boolean hasDamage() {
+		if (damageVersion != version) {
+			damaged = splines.values().stream().anyMatch(TrackSpline::hasDamage);
+			damageVersion = version;
+		}
+		return damaged;
+	}
 	private BiConsumer<TrackSpline, List<TrackSpline>> rebuilt = (old, next) -> {
 	};
 	private Predicate<UUID> occupied = id -> false;

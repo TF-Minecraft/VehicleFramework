@@ -133,6 +133,12 @@ public final class TrainRoute {
 		return new Walk(at, left, false, crossed);
 	}
 
+	/** Touching a break at the outermost wheel still allows backing away. */
+	public boolean damagedUnder(Position centre, double front, double rear) {
+		return walk(centre, Math.max(0, front - 1e-7), false, true).broken()
+				|| walk(centre, -Math.max(0, rear - 1e-7), false, true).broken();
+	}
+
 	public Walk walk(Position start, double distance) {
 		return walk(start, distance, false, false);
 	}

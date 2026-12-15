@@ -227,16 +227,28 @@ public final class TrackSpline {
 			to = clamp(unconstrained, 0, len);
 		}
 
-		if (ds > 0) {
-			Double stop = firstBrokenAhead(from, to, loop && ds >= len);
-			if (stop != null) {
-				return new TrackAdvance(stop, true);
+		// The near boundary belongs to the break only when moving into it. Reversing
+		// away is legal. A train already inside a damaged edge must wait for repair.
+		double nearest = Double.POSITIVE_INFINITY;
+		for (int edge : brokenEdges) {
+			double start = edgeStartS(edge);
+			double end = edgeEndS(edge);
+			if (end - start <= 1e-12) {
+				continue;
 			}
-		} else {
-			Double stop = firstBrokenBehind(from, to, loop && -ds >= len);
-			if (stop != null) {
-				return new TrackAdvance(stop, true);
+			if (from > start + 1e-12 && from < end - 1e-12) {
+				return new TrackAdvance(from, true);
 			}
+			double distance = ds > 0 ? start - from : from - end;
+			if (distance < -1e-12 && loop) {
+				distance += len;
+			}
+			if (distance >= -1e-12 && distance <= Math.abs(ds) + 1e-12) {
+				nearest = Math.min(nearest, Math.max(0, distance));
+			}
+		}
+		if (Double.isFinite(nearest)) {
+			return new TrackAdvance(normalizeS(from + Math.copySign(nearest, ds), len), true);
 		}
 		return new TrackAdvance(to, false);
 	}
@@ -372,52 +384,6 @@ public final class TrackSpline {
 
 	public void invalidateVisuals() {
 		visualCache = null;
-	}
-
-	private Double firstBrokenAhead(double from, double to, boolean fullLap) {
-		boolean wrap = fullLap || (loop && to + 1e-12 < from - 1e-9);
-		Double stop = null;
-		for (int i : brokenEdges) {
-			double start = edgeStartS(i);
-			boolean crosses;
-			if (wrap) {
-				crosses = fullLap || start + 1e-12 > from || start <= to + 1e-12;
-			} else {
-				crosses = start > from + 1e-12 && start <= to + 1e-12;
-			}
-			if (!crosses) {
-				continue;
-			}
-			if (stop == null || (wrap && start > from && stop <= from)) {
-				stop = start;
-			}
-		}
-		return stop;
-	}
-
-	private Double firstBrokenBehind(double from, double to, boolean fullLap) {
-		boolean wrap = fullLap || (loop && to > from + 1e-9);
-		double best = Double.NaN;
-		for (int i : brokenEdges) {
-			double end = edgeEndS(i);
-			if (wrap) {
-				if (fullLap || end < from - 1e-12 || end + 1e-12 >= to) {
-					if (Double.isNaN(best)
-							|| (end < from && (best >= from || end > best))
-							|| (end >= from && best >= from && end > best)) {
-						best = end;
-					}
-				}
-			} else if (end < from - 1e-12 && end + 1e-12 >= to) {
-				if (Double.isNaN(best) || end > best) {
-					best = end;
-				}
-			}
-		}
-		if (!Double.isNaN(best)) {
-			return best;
-		}
-		return null;
 	}
 
 	private double edgeStartS(int edgeIndex) {

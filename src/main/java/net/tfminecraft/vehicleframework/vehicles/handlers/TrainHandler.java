@@ -1225,11 +1225,25 @@ public class TrainHandler {
 	private Position leadingPosition(List<CarPlacement> cars, int direction) {
 		if (cars.isEmpty()) { return null; }
 		CarPlacement car = direction > 0 ? cars.get(0) : cars.get(cars.size() - 1);
+		return route().walk(car.position(), car.vehicle.getTrainHandler().leadingWheel(direction)).position();
+	}
+
+	private double leadingWheel(int direction) {
 		double offset = 0;
-		for (double wheel : car.vehicle.getTrainHandler().supportOffsets()) {
+		for (double wheel : supportOffsets()) {
 			offset = direction > 0 ? Math.max(offset, wheel) : Math.min(offset, wheel);
 		}
-		return route().walk(car.position(), offset).position();
+		return offset;
+	}
+
+	private boolean damagedUnder(List<CarPlacement> cars) {
+		if (cars.isEmpty() || !VehicleFramework.getTrackRegistry().hasDamage()) { return false; }
+		double rear = 0;
+		for (int i = 1; i < cars.size(); i++) {
+			rear += spacing(cars.get(i - 1).vehicle.getTrainHandler(), cars.get(i).vehicle.getTrainHandler());
+		}
+		rear -= cars.getLast().vehicle.getTrainHandler().leadingWheel(-1);
+		return route().damagedUnder(position(), leadingWheel(1), rear);
 	}
 
 	/** Retain each occupied switch, including adjacent switches spanned by one consist. */
@@ -1538,13 +1552,18 @@ public class TrainHandler {
 		double step = distance / steps;
 		int direction = distance < 0 ? -1 : 1;
 		double moved = 0;
-		boolean blocked = false;
-		boolean trackEnd = false;
+		boolean blocked = damagedUnder(accepted);
+		boolean trackEnd = blocked;
 		edgeBlocked = false;
-		for (int i = 0; i < steps; i++) {
+		for (int i = 0; !blocked && i < steps; i++) {
 			StepState before = stepState();
 			Position lead = leadingPosition(accepted, direction);
-			TrainRoute.Walk leading = route().walk(lead, step, true, false);
+			TrainRoute.Walk leading = route().walk(lead, step, true, true);
+			if (leading.broken()) {
+				blocked = true;
+				trackEnd = true;
+				break;
+			}
 			leading.junctions().forEach(junctionRoutes::putIfAbsent);
 			TrainRoute.Walk advance = route().walk(position(), step, false, true);
 			advance.junctions().forEach(junctionRoutes::putIfAbsent);
