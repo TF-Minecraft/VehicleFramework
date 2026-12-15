@@ -740,7 +740,10 @@ public final class TrackRegistry {
 	public TrackSpline replace(TrackSpline spline) {
 		TrackSpline previous = splines.get(spline.getId());
 		TrackSpline next = replaceQuietly(spline);
-		if (previous != null && previous != next) {
+		// Segment-only changes keep every position valid. Retracking also ends
+		// unloaded timetable runs, so reserve it for a change in geometry.
+		if (previous != null && previous != next && (previous.isLoop() != next.isLoop()
+				|| !previous.getWorld().equals(next.getWorld()) || !previous.getSamples().equals(next.getSamples()))) {
 			rebuilt.accept(previous, List.of(next));
 		}
 		return next;

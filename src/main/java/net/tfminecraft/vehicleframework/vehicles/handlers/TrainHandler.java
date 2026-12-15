@@ -1228,7 +1228,7 @@ public class TrainHandler {
 		return route().walk(car.position(), car.vehicle.getTrainHandler().leadingWheel(direction)).position();
 	}
 
-	private double leadingWheel(int direction) {
+	public double leadingWheel(int direction) {
 		double offset = 0;
 		for (double wheel : supportOffsets()) {
 			offset = direction > 0 ? Math.max(offset, wheel) : Math.min(offset, wheel);

@@ -430,6 +430,9 @@ public final class TrackCommands {
 		double nearest = Double.POSITIVE_INFINITY;
 		boolean tied = false;
 		for (TrackSpline track : registry().inWorld(at.getWorld().getName())) {
+			if (!track.hasDamage()) {
+				continue;
+			}
 			List<TrackSample> samples = track.getSamples();
 			for (int i = 0; i < samples.size(); i++) {
 				TrackSample point = samples.get(i);
@@ -438,13 +441,16 @@ public final class TrackCommands {
 					continue;
 				}
 				int candidate = TrackChunks.edgeIndexForSample(i, samples.size(), track.isLoop());
+				if (!track.segment(candidate).broken) {
+					continue;
+				}
 				double distance = dx * dx + dy * dy + dz * dz;
 				if (distance < nearest - 1e-8) {
 					id = track.getId();
 					edge = candidate;
 					nearest = distance;
 					tied = false;
-				} else if (Math.abs(distance - nearest) < 1e-8 && (!track.getId().equals(id) || candidate != edge)) {
+				} else if (Math.abs(distance - nearest) < 1e-8 && !track.getId().equals(id)) {
 					tied = true;
 				}
 			}

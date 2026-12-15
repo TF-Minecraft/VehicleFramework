@@ -32,6 +32,8 @@ public final class GhostTrain {
 	final List<String> owners;
 	final double[] offsets;
 	final double[] reaches;
+	double frontWheel;
+	double rearWheel;
 	final ThrottleTape tape;
 	TapeTimetable.Clock clock;
 	final Map<UUID, Boolean> routes = new LinkedHashMap<>();
@@ -63,6 +65,11 @@ public final class GhostTrain {
 		this.owners = new ArrayList<>(owners);
 		this.offsets = offsets.clone();
 		this.reaches = reaches.clone();
+		// Older runs only stored coupler reaches.
+		for (int i = 0; i < offsets.length; i++) {
+			frontWheel = Math.max(frontWheel, reaches[i] - offsets[i]);
+			rearWheel = Math.max(rearWheel, reaches[i] + offsets[i]);
+		}
 		this.tape = tape;
 		this.clock = clock;
 		this.routes.putAll(routes);
@@ -104,8 +111,13 @@ public final class GhostTrain {
 		if (stalled()) {
 			return List.of();
 		}
+		boolean checkDamage = registry != null && registry.hasDamage();
+		if (checkDamage) {
+			// place() prunes switches beyond the car centres between updates.
+			switchesAhead(registry);
+		}
 		TapeTimetable.Advance advance = TapeTimetable.advance(tape, clock, ticks, Cache.trainDockMinStopTicks,
-				registry != null && registry.hasDamage() ? (a, b) -> blocked(registry, a, b) : null);
+				checkDamage ? (a, b) -> blocked(registry, a, b) : null);
 		int from = clock.cursor();
 		int to = advance.clock().cursor();
 		for (int i = from; i != to; i = (i + 1) % tape.size()) {
@@ -130,11 +142,7 @@ public final class GhostTrain {
 		if (first == null || last == null) {
 			return false; // Missing track is handled by place().
 		}
-		double front = 0, rear = 0;
-		for (int i = 0; i < offsets.length; i++) {
-			front = Math.max(front, reaches[i] - offsets[i]);
-			rear = Math.max(rear, reaches[i] + offsets[i]);
-		}
+		double front = frontWheel, rear = rearWheel;
 		TrainRoute route = new TrainRoute(registry, routes);
 		TrainRoute.Position start = new TrainRoute.Position(first.getId(), a.s(), a.orientation());
 		if (first == last) {
@@ -282,6 +290,8 @@ public final class GhostTrain {
 		}
 		json.put("offsets", offsetList);
 		json.put("reaches", reachList);
+		json.put("frontWheel", frontWheel);
+		json.put("rearWheel", rearWheel);
 		json.put("cursor", (long) clock.cursor());
 		json.put("ticks", (long) clock.ticksAt());
 		JSONObject switches = new JSONObject();
@@ -351,6 +361,8 @@ public final class GhostTrain {
 				json.get("fuelPath") == null ? null : String.valueOf(json.get("fuelPath")),
 				(int) number(json.get("fuelPerItem"), 0), (int) number(json.get("reserve"), 0));
 		ghost.fuelCars = fuelCars;
+		ghost.frontWheel = number(json.get("frontWheel"), ghost.frontWheel);
+		ghost.rearWheel = number(json.get("rearWheel"), ghost.rearWheel);
 		return ghost;
 	}
 

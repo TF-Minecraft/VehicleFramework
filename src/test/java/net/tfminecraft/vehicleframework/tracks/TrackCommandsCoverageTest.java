@@ -115,6 +115,17 @@ class TrackCommandsCoverageTest {
     }
 
     @Test
+    void diagonalRepairFindsTheBrokenEdgeEvenWhenAHealthySampleIsCloser() {
+        UUID id = UUID.randomUUID();
+        TrackSpline rail = TrackSpline.fromPoints(id, "world", false, List.of(
+                new double[]{0.2,64,0.2}, new double[]{0.91,64,0.91}, new double[]{1.62,64,1.62}));
+        tracks.put(id, rail.withSegment(1, rail.segment(1).withBroken(true)));
+        pieces.when(() -> TrackPieces.consumeOne(player)).thenReturn(true);
+        TrackCommands.repairAt(player, new Location(world, 0.5, 64, 0.5));
+        verify(registry).replace(argThat(s -> !s.hasDamage()));
+    }
+
+    @Test
     void noPaymentOrSpectatorCannotRepair() {
         UUID id = UUID.randomUUID();
         TrackSpline rail = TrackSpline.fromPoints(id, "world", false,

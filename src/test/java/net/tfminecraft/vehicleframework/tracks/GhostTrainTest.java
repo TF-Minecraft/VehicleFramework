@@ -74,6 +74,22 @@ class GhostTrainTest {
 	}
 
 	@Test
+	void conditionChangesDoNotEndRunningTapesAndWheelsSurviveRestart() {
+		registry.onRebuilt((old, next) -> fail("Must not terminate runs for a flag change"));
+		TrackSpline original = registry.get(stem.getId()).orElseThrow();
+		registry.replace(original.withSegment(0, original.segment(0).withBroken(true)));
+		assertTrue(registry.hasDamage());
+		registry.replace(original);
+		assertFalse(registry.hasDamage());
+		GhostTrain ghost = ghost(45, 2);
+		ghost.frontWheel = 1.25;
+		ghost.rearWheel = 9;
+		GhostTrain restored = GhostTrain.fromJson(ghost.toJson(), ghost.tape);
+		assertEquals(1.25, restored.frontWheel);
+		assertEquals(9, restored.rearWheel);
+	}
+
+	@Test
 	void damagedTurnoutHoldsTheGhostOnTheStem() {
 		GhostTrain ghost = ghost(45, 2);
 		registry.replace(branch.withSegment(0, branch.segment(0).withBroken(true)));
