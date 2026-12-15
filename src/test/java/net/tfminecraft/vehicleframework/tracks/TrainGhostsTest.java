@@ -502,6 +502,18 @@ class TrainGhostsTest {
 	private record Live(ActiveVehicle loco, ActiveVehicle car, TrainHandler train, FuelTank tank, SeatHandler seats) {
 	}
 
+	@Test
+	void captureCannotResynchroniseAcrossDamage() {
+		Live live = live(false);
+		when(live.train.getS()).thenReturn(107.0);
+		TrackSpline rail = TrackSpline.fromPoints(line.getId(), "world", false, List.of(
+				new double[]{0,64,0}, new double[]{0,64,109}, new double[]{0,64,110}, new double[]{0,64,400}));
+		registry.replace(rail.withSegment(1, rail.segment(1).withBroken(true)));
+		assertNull(TrainGhosts.capture(live.loco, live.train.layout()));
+		registry.replace(rail);
+		assertNotNull(TrainGhosts.capture(live.loco, live.train.layout()));
+	}
+
 	private Live live(boolean gearedEngine) {
 		ActiveVehicle loco = mock(ActiveVehicle.class);
 		ActiveVehicle car = mock(ActiveVehicle.class);

@@ -169,12 +169,17 @@ public final class GhostTrain {
 			Map<UUID, Boolean> choices = new HashMap<>(routes);
 			choices.put(nearest.id, true);
 			route = new TrainRoute(registry, choices);
-			if (first.advance(a.s(), toFrog(first, a.s(), nearest)).stoppedAtBreak
-					|| last.advance(b.s(), toFrog(last, b.s(), nearest)).stoppedAtBreak) {
+			if (blockedBeforeFrog(first, a.s(), nearest) || blockedBeforeFrog(last, b.s(), nearest)) {
 				return true;
 			}
 		}
 		return route.damagedUnder(start, front, rear) || route.damagedUnder(end, front, rear);
+	}
+
+	private static boolean blockedBeforeFrog(TrackSpline track, double s, TrackJunction junction) {
+		double leg = toFrog(track, s, junction);
+		// Only the open interval is on this leg. The rail beyond the frog isn't used.
+		return track.advance(s, Math.copySign(Math.max(0, Math.abs(leg) - 1e-8), leg)).stoppedAtBreak;
 	}
 
 	private static double toFrog(TrackSpline track, double s, TrackJunction junction) {

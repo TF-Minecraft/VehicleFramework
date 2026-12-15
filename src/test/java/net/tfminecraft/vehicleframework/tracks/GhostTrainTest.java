@@ -93,7 +93,7 @@ class GhostTrainTest {
 	void unrelatedDamageDoesNotBlockTheTurnoutOrChangeMissingTrackHandling() {
 		TrackSpline other = line(100);
 		TrackSpline spur = line(110);
-		store.saveJunction("world", new TrackJunction(UUID.randomUUID(), other.getId(), 20, 1,
+		store.saveJunction("world", new TrackJunction(UUID.randomUUID(), branch.getId(), 20, 1,
 				TrackJunction.Side.RIGHT, spur.getId(), true, 3));
 		registry.loadFromDisk();
 		assertTrue(registry.junctions().size() >= 2);
@@ -104,6 +104,16 @@ class GhostTrainTest {
 		registry.delete(branch.getId());
 		ghost.run(1, registry);
 		assertNull(ghost.place(registry));
+	}
+
+	@Test
+	void ghostTakesHealthyTurnoutWhenStemBreakStartsAtFrog() {
+		TrackSpline rail = TrackSpline.fromPoints(stem.getId(), "world", false,
+				List.of(new double[]{0,64,0}, new double[]{0,64,60}, new double[]{0,64,100}));
+		registry.replace(rail.withSegment(1, rail.segment(1).withBroken(true)));
+		GhostTrain ghost = ghost(45, 2);
+		ghost.run(105, registry);
+		assertEquals(branch.getId().toString(), TapeTimetable.place(ghost.tape, ghost.clock, registry).splineId());
 	}
 
 	@Test

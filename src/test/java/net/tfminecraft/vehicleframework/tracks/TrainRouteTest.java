@@ -56,6 +56,21 @@ class TrainRouteTest {
 		assertEquals(false, result.junctions().get(junction.id));
 	}
 
+	@Test
+	void brokenStemBeyondTheFrogDoesNotBlockAHealthyTurnout() {
+		TrackRegistry registry = network(1, false);
+		TrackJunction junction = registry.junctionsOn(stem).getFirst();
+		TrackSpline main = TrackSpline.fromPoints(stem, "world", false, List.of(
+				new double[]{0,64,0}, new double[]{0,64,50}, new double[]{0,64,100}));
+		registry.replace(main.withSegment(1, main.segment(1).withBroken(true)));
+		TrainRoute.Position at = new TrainRoute.Position(stem, 48, 1);
+		TrainRoute route = new TrainRoute(registry, Map.of(junction.id, true));
+		assertEquals(branch, route.walk(at, 5, false, true).position().splineId());
+		assertTrue(new TrainRoute(registry, Map.of()).walk(at, 5, false, true).broken());
+		registry.replace(main.withSegment(0, main.segment(0).withBroken(true)));
+		assertTrue(route.walk(at, 5, false, true).broken());
+	}
+
 	private UUID stem;
 	private UUID branch;
 
