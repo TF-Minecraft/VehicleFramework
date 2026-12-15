@@ -421,6 +421,61 @@ public final class TrackCommands {
 		}
 	}
 
+	static void repairAt(Player player, Location at) {
+		if (at == null || at.getWorld() == null) {
+			return;
+		}
+		UUID id = null;
+		int edge = -1;
+		double nearest = Double.POSITIVE_INFINITY;
+		boolean tied = false;
+		for (TrackSpline track : registry().inWorld(at.getWorld().getName())) {
+			List<TrackSample> samples = track.getSamples();
+			for (int i = 0; i < samples.size(); i++) {
+				TrackSample point = samples.get(i);
+				double dx = point.x - at.getX(), dy = point.y - at.getY(), dz = point.z - at.getZ();
+				if (Math.abs(dx) > 0.5 || Math.abs(dz) > 0.5 || Math.abs(dy) > 0.75) {
+					continue;
+				}
+				int candidate = TrackChunks.edgeIndexForSample(i, samples.size(), track.isLoop());
+				double distance = dx * dx + dy * dy + dz * dz;
+				if (distance < nearest - 1e-8) {
+					id = track.getId();
+					edge = candidate;
+					nearest = distance;
+					tied = false;
+				} else if (Math.abs(distance - nearest) < 1e-8 && (!track.getId().equals(id) || candidate != edge)) {
+					tied = true;
+				}
+			}
+		}
+		if (!tied) {
+			repair(player, id, edge);
+		}
+	}
+
+	static void repair(Player player, UUID id, Integer edge) {
+		if (id == null || edge == null || edge < 0 || player.getGameMode() == org.bukkit.GameMode.SPECTATOR
+				|| skipDuplicateToolUse(player) || TrackBuildAnimator.isBuilding(id)) {
+			return;
+		}
+		TrackSpline before = registry().get(id).orElse(null);
+		if (before == null || edge >= before.edgeCount() || !before.segment(edge).broken) {
+			return;
+		}
+		lastToolMs.put(player.getUniqueId(), System.currentTimeMillis());
+		if (!TrackPieces.consumeOne(player)) {
+			player.sendMessage(TrackMessages.text("rail-material"));
+			return;
+		}
+		registry().replace(before.withSegment(edge, before.segment(edge).withBroken(false)));
+		TrackDisplayManager displays = VehicleFramework.getTrackDisplayManager();
+		if (displays != null) {
+			displays.refreshSpline(before, id);
+		}
+		player.sendMessage(TrackMessages.text("rail-repaired"));
+	}
+
 	public static void digAt(Player player, Location loc) {
 		if (loc.getWorld() == null) {
 			return;
@@ -432,6 +487,10 @@ public final class TrackCommands {
 			return;
 		}
 		if (waitingToDig(player)) {
+			return;
+		}
+		if (TrackBuildAnimator.isBuilding(target.get().spline().getId())) {
+			player.sendMessage(TrackMessages.text("rail-building"));
 			return;
 		}
 		if (trainOn(target.get())) {
@@ -582,7 +641,8 @@ public final class TrackCommands {
 
 	private static Presented presentLay(Player player, TrackLayResult result) {
 		int cost = TrackPieces.cost(result.stroke);
-		if (result.sequential() && TrackBuildAnimator.sequential(player)) {
+		// Animated construction bakes a healthy prefix. Pay and draw damaged extensions immediately.
+		if (result.sequential() && !result.spline().hasDamage() && TrackBuildAnimator.sequential(player)) {
 			boolean started = TrackBuildAnimator.start(
 					player, result.spline(), result.keepPoints(), result.stroke);
 			int paid = TrackPieces.pays(player) ? (started ? 1 : 0) : cost;
@@ -593,9 +653,12 @@ public final class TrackCommands {
 				&& TrackPieces.pays(player)
 				&& paid < cost) {
 			boolean append = result.kind == TrackLayResult.Kind.APPEND;
-			registry().persistPoints(
-					result.spline().getId(),
-					TrackPieces.persistPoints(result.keepPoints(), result.stroke, append, paid));
+			List<double[]> points = TrackPieces.persistPoints(result.keepPoints(), result.stroke, append, paid);
+			if (result.kind == TrackLayResult.Kind.PREPEND) {
+				registry().persistPoints(result.spline().getId(), points, true);
+			} else {
+				registry().persistPoints(result.spline().getId(), points);
+			}
 		}
 		TrackDisplayManager displays = VehicleFramework.getTrackDisplayManager();
 		if (displays != null) {

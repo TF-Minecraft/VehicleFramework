@@ -86,6 +86,25 @@ public final class TrackSpline {
 		return new TrackSpline(id, world, loop, samples, defaultSegments(edgeCount(samples.size(), loop)));
 	}
 
+	public boolean hasDamage() {
+		return brokenEdges.length != 0;
+	}
+
+	/** Copy a contiguous run of surviving edges, independent of resettled point coordinates. */
+	TrackSpline retain(TrackSpline source, int first, int destination, int count, boolean reverse) {
+		List<TrackSegment> result = new ArrayList<>(segments);
+		for (int i = 0; i < count; i++) {
+			TrackSegment old = source.segment(first + (reverse ? count - 1 - i : i));
+			result.set(destination + i, new TrackSegment(destination + i, old.broken, old.health, old.unpaidClosure));
+		}
+		return new TrackSpline(id, world, loop, samples, result);
+	}
+
+	TrackSpline extendFrom(TrackSpline source, boolean prepend) {
+		int offset = prepend ? samples.size() - source.samples.size() : 0;
+		return retain(source, 0, offset, source.samples.size() - 1, false);
+	}
+
 	public static boolean shouldLoop(List<double[]> xyz, double joinDistance) {
 		if (xyz == null || xyz.size() < 3 || joinDistance < 0) {
 			return false;
@@ -105,7 +124,9 @@ public final class TrackSpline {
 		if (dist(first(), last()) > joinDistance) {
 			return this;
 		}
-		return new TrackSpline(id, world, true, samples, segments);
+		List<TrackSegment> closed = new ArrayList<>(segments);
+		closed.add(new TrackSegment(samples.size() - 1, false, 1, true));
+		return new TrackSpline(id, world, true, samples, closed);
 	}
 
 	public List<TrackVisual> visuals() {
@@ -294,6 +315,9 @@ public final class TrackSpline {
 			o.put("fromIndex", (long) segment.fromIndex);
 			o.put("broken", segment.broken);
 			o.put("health", segment.health);
+			if (segment.unpaidClosure) {
+				o.put("unpaidClosure", true);
+			}
 			segArr.add(o);
 		}
 		root.put("segments", segArr);
@@ -340,7 +364,7 @@ public final class TrackSpline {
 				int from = (int) asDouble(o.get("fromIndex"));
 				boolean broken = o.get("broken") instanceof Boolean b && b;
 				double health = o.get("health") == null ? 1.0 : asDouble(o.get("health"));
-				segs.add(new TrackSegment(from, broken, health));
+				segs.add(new TrackSegment(from, broken, health, Boolean.TRUE.equals(o.get("unpaidClosure"))));
 			}
 		}
 		return new TrackSpline(id, world, loop, loaded, segs).promotedLoop(Cache.trackJoinDistance);

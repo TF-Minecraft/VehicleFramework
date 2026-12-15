@@ -226,6 +226,7 @@ public class VehicleFramework extends JavaPlugin{
 	}
 	public void loadConfigs() {
 		configLoader.load(new File(getDataFolder(), "config.yml"));
+		net.tfminecraft.vehicleframework.tracks.TrackMessages.load(getDataFolder());
 		trainsLoader.load(new File(getDataFolder(), "trains.yml"));
 		VFLogger.info("Loading fuel...");
 		fuelLoader.reload(new File(getDataFolder(), "fuel.yml"));
@@ -254,6 +255,7 @@ public class VehicleFramework extends JavaPlugin{
 		RecorderLog.configure(Cache.debugLogging, getDataFolder());
 		StorageLog.configure(Cache.storageLogging, getDataFolder());
 		if (trackRegistry != null) {
+			TrackBuildAnimator.finishAll();
 			trackRegistry.loadFromDisk();
 		}
 	}
@@ -262,6 +264,7 @@ public class VehicleFramework extends JavaPlugin{
 		String[] files = {
 				"config.yml",
 				"trains.yml",
+				"messages.yml",
 				"fuel.yml",
 				"templates/weapons/gun_turret.yml",
 				"templates/weapons/aa_turret.yml",

@@ -124,7 +124,10 @@ public final class TrackBuildAnimator {
 	}
 
 	public static void finish(UUID splineId) {
-		cancel(splineId);
+		Job job = jobs.remove(splineId);
+		if (job != null && job.revealed < job.stroke.size()) {
+			persist(job);
+		}
 	}
 
 	public static void finishAll() {

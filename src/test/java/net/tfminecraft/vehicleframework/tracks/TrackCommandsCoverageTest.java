@@ -93,6 +93,40 @@ class TrackCommandsCoverageTest {
         when(vehicles.get()).thenReturn(fleet);
     }
 
+    @Test
+    void repairUsesOnePieceAndIgnoresDuplicateAndHealthyClicks() {
+        UUID id = UUID.randomUUID();
+        TrackSpline rail = TrackSpline.fromPoints(id, "world", false,
+                List.of(new double[]{0,64,0}, new double[]{0,64,1}, new double[]{0,64,2}));
+        tracks.put(id, rail.withSegment(1, rail.segment(1).withBroken(true)));
+        pieces.when(() -> TrackPieces.consumeOne(player)).thenReturn(true);
+        when(registry.replace(any())).thenAnswer(call -> {
+            TrackSpline saved = call.getArgument(0);
+            tracks.put(id, saved);
+            return saved;
+        });
+        TrackSpline before = tracks.get(id);
+        TrackCommands.repair(player, id, 0);
+        TrackCommands.repairAt(player, new Location(world, 0, 64, 2));
+        TrackCommands.repair(player, id, 1);
+        pieces.verify(() -> TrackPieces.consumeOne(player), times(1));
+        verify(registry).replace(argThat(s -> !s.hasDamage()));
+        verify(displays).refreshSpline(before, id);
+    }
+
+    @Test
+    void noPaymentOrSpectatorCannotRepair() {
+        UUID id = UUID.randomUUID();
+        TrackSpline rail = TrackSpline.fromPoints(id, "world", false,
+                List.of(new double[]{0,64,0}, new double[]{0,64,1}));
+        tracks.put(id, rail.withSegment(0, rail.segment(0).withBroken(true)));
+        when(player.getGameMode()).thenReturn(GameMode.SPECTATOR, GameMode.SURVIVAL);
+        TrackCommands.repair(player, id, 0);
+        TrackCommands.repair(player, id, 0);
+        pieces.verify(() -> TrackPieces.consumeOne(player), times(1));
+        verify(registry, never()).replace(any());
+    }
+
     @AfterEach
     void teardown() throws Exception {
         TrackAnchorSession.clear(player);

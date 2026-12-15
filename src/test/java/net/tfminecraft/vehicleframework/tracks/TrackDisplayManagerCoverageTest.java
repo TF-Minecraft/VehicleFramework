@@ -215,7 +215,13 @@ class TrackDisplayManagerCoverageTest {
             verify(display.entity).setGravity(false);
             verify(display.entity).setInvulnerable(false);
             verify(display.entity).setBillboard(Display.Billboard.FIXED);
-            verify(display.entity).setItemStack(itemPaths.get(type.name().toLowerCase()));
+            if (type == TrackVisual.Type.DAMAGED) {
+                verify(display.entity).setGlowColorOverride(org.bukkit.Color.RED);
+                verify(display.entity).setGlowing(true);
+                verify(display.entity).setItemStack(itemPaths.get("small"));
+            } else {
+                verify(display.entity).setItemStack(itemPaths.get(type.name().toLowerCase()));
+            }
         }
         spawn(id, visual(0, 9));
         verify(items.getCreator(), times(1)).getItemFromPath("small");

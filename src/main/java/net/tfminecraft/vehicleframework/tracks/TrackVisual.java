@@ -2,6 +2,7 @@ package net.tfminecraft.vehicleframework.tracks;
 
 public final class TrackVisual {
 	public enum Type {
+		DAMAGED,
 		SMALL,
 		MEDIUM,
 		LARGE

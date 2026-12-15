@@ -1,0 +1,4 @@
+rail-blocked: "<#E8706A>Blocked <#555555>| <gray>Too close to a railway"
+rail-material: "<#E8706A>You need one track piece to repair this rail."
+rail-repaired: "<#87D65C>Rail repaired."
+rail-building: "<#E8706A>Wait for track construction to finish."

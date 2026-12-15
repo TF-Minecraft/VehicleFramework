@@ -345,6 +345,9 @@ public final class TrackDisplayManager implements Listener {
 		double y = center.getY();
 		double z = center.getZ();
 		for (TrackSpline spline : registry.inWorld(world)) {
+			if (TrackBuildAnimator.isBuilding(spline.getId())) {
+				continue;
+			}
 			TrackSpline current = spline;
 			Set<Integer> edges = new HashSet<>();
 			List<TrackSample> samples = spline.getSamples();
@@ -361,7 +364,7 @@ public final class TrackDisplayManager implements Listener {
 					continue;
 				}
 				current = current.withSegment(edge, current.segment(edge).withBroken(true));
-				if (edges.add(edge)) {
+				if (edges.add(edge) && !current.segment(edge).unpaidClosure) {
 					TrackPieces.dropAt(center.getWorld(), sample.x, sample.y, sample.z);
 				}
 			}
@@ -392,7 +395,7 @@ public final class TrackDisplayManager implements Listener {
 		removeTaggedInChunk(event.getChunk());
 	}
 
-	@EventHandler
+	@EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
 	public void onPunch(EntityDamageByEntityEvent event) {
 		if (!(event.getDamager() instanceof Player)) {
 			return;
@@ -429,7 +432,7 @@ public final class TrackDisplayManager implements Listener {
 		breakFromDisplay(player, display);
 	}
 
-	@EventHandler
+	@EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
 	public void onInteract(PlayerInteractEntityEvent event) {
 		if (event.getHand() != EquipmentSlot.HAND) {
 			return;
@@ -448,7 +451,11 @@ public final class TrackDisplayManager implements Listener {
 		Player player = event.getPlayer();
 		ItemStack hand = player.getInventory().getItemInMainHand();
 		if (TrackTools.isLayer(hand)) {
-			TrackCommands.markEnd(player, aimedLocation(player, display));
+			if (player.isSneaking()) {
+				TrackCommands.repair(player, readId(display), readEdge(display));
+			} else {
+				TrackCommands.markEnd(player, aimedLocation(player, display));
+			}
 			return;
 		}
 		if (TrackTools.isJunction(hand)) {
@@ -465,27 +472,29 @@ public final class TrackDisplayManager implements Listener {
 		return at;
 	}
 
-	@EventHandler
+	@EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
 	public void onBlockPlace(BlockPlaceEvent event) {
 		if (TrackPlaceKeepout.blocked(event.getBlock())) {
 			event.setCancelled(true);
+			TrackMessages.blocked(event.getPlayer());
 		}
 	}
 
-	@EventHandler
+	@EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
 	public void onBucketEmpty(PlayerBucketEmptyEvent event) {
 		Block dest = event.getBlockClicked().getRelative(event.getBlockFace());
 		if (TrackPlaceKeepout.blocked(dest)) {
 			event.setCancelled(true);
+			TrackMessages.blocked(event.getPlayer());
 		}
 	}
 
-	@EventHandler
+	@EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
 	public void onEntityExplode(EntityExplodeEvent event) {
 		breakInRadius(event.getLocation(), Math.max(2.0, event.getYield()));
 	}
 
-	@EventHandler
+	@EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
 	public void onBlockExplode(BlockExplodeEvent event) {
 		breakInRadius(event.getBlock().getLocation(), Math.max(2.0, event.getYield()));
 	}
@@ -704,6 +713,10 @@ public final class TrackDisplayManager implements Listener {
 			spawned.setInvulnerable(false);
 			spawned.setBillboard(Billboard.FIXED);
 			spawned.setItemStack(item);
+			if (visual.type == TrackVisual.Type.DAMAGED) {
+				spawned.setGlowColorOverride(org.bukkit.Color.RED);
+				spawned.setGlowing(true);
+			}
 			spawned.getPersistentDataContainer().set(idKey(), PersistentDataType.STRING, splineId.toString());
 			spawned.getPersistentDataContainer().set(edgeKey(), PersistentDataType.INTEGER, visual.fromEdge);
 			spawned.getPersistentDataContainer().set(spanKey(), PersistentDataType.INTEGER, visual.span);
@@ -783,6 +796,9 @@ public final class TrackDisplayManager implements Listener {
 			return;
 		}
 		TrackSpline spline = found.get();
+		if (TrackBuildAnimator.isBuilding(id)) {
+			return;
+		}
 		int span = readSpan(display);
 		int edgeCount = Math.max(1, spline.edgeCount());
 		TrackSpline current = spline;
@@ -797,7 +813,7 @@ public final class TrackDisplayManager implements Listener {
 			}
 			current = current.withSegment(covered, current.segment(covered).withBroken(true));
 			changed = true;
-			if (drop && world != null && !samples.isEmpty()) {
+			if (drop && !current.segment(covered).unpaidClosure && world != null && !samples.isEmpty()) {
 				int sampleIndex = Math.min(covered, samples.size() - 1);
 				TrackSample sample = samples.get(sampleIndex);
 				TrackPieces.dropAt(world, sample.x, sample.y, sample.z);
