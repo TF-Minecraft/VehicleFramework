@@ -93,6 +93,51 @@ class TrackCommandsCoverageTest {
         when(vehicles.get()).thenReturn(fleet);
     }
 
+    @Test
+    void repairUsesOnePieceAndIgnoresDuplicateAndHealthyClicks() {
+        UUID id = UUID.randomUUID();
+        TrackSpline rail = TrackSpline.fromPoints(id, "world", false,
+                List.of(new double[]{0,64,0}, new double[]{0,64,1}, new double[]{0,64,2}));
+        tracks.put(id, rail.withSegment(1, rail.segment(1).withBroken(true)));
+        pieces.when(() -> TrackPieces.consumeOne(player)).thenReturn(true);
+        when(registry.replace(any())).thenAnswer(call -> {
+            TrackSpline saved = call.getArgument(0);
+            tracks.put(id, saved);
+            return saved;
+        });
+        TrackSpline before = tracks.get(id);
+        TrackCommands.repair(player, id, 0);
+        TrackCommands.repairAt(player, new Location(world, 0, 64, 2));
+        TrackCommands.repair(player, id, 1);
+        pieces.verify(() -> TrackPieces.consumeOne(player), times(1));
+        verify(registry).replace(argThat(s -> !s.hasDamage()));
+        verify(displays).refreshSpline(before, id);
+    }
+
+    @Test
+    void diagonalRepairFindsTheBrokenEdgeEvenWhenAHealthySampleIsCloser() {
+        UUID id = UUID.randomUUID();
+        TrackSpline rail = TrackSpline.fromPoints(id, "world", false, List.of(
+                new double[]{0.2,64,0.2}, new double[]{0.91,64,0.91}, new double[]{1.62,64,1.62}));
+        tracks.put(id, rail.withSegment(1, rail.segment(1).withBroken(true)));
+        pieces.when(() -> TrackPieces.consumeOne(player)).thenReturn(true);
+        TrackCommands.repairAt(player, new Location(world, 0.5, 64, 0.5));
+        verify(registry).replace(argThat(s -> !s.hasDamage()));
+    }
+
+    @Test
+    void noPaymentOrSpectatorCannotRepair() {
+        UUID id = UUID.randomUUID();
+        TrackSpline rail = TrackSpline.fromPoints(id, "world", false,
+                List.of(new double[]{0,64,0}, new double[]{0,64,1}));
+        tracks.put(id, rail.withSegment(0, rail.segment(0).withBroken(true)));
+        when(player.getGameMode()).thenReturn(GameMode.SPECTATOR, GameMode.SURVIVAL);
+        TrackCommands.repair(player, id, 0);
+        TrackCommands.repair(player, id, 0);
+        pieces.verify(() -> TrackPieces.consumeOne(player), times(1));
+        verify(registry, never()).replace(any());
+    }
+
     @AfterEach
     void teardown() throws Exception {
         TrackAnchorSession.clear(player);
@@ -552,6 +597,32 @@ class TrackCommandsCoverageTest {
         TrackRegistry reloaded = new TrackRegistry(directory.toFile());
         reloaded.loadFromDisk();
         assertEquals(after.toJson(), reloaded.get(open.getId()).orElseThrow().toJson());
+    }
+
+    @Test
+    void partiallyPaidPrependKeepsTheSuffix() throws Exception {
+        TrackSpline rail = rail();
+        lays(TrackLayResult.of(TrackLayResult.Kind.PREPEND, rail, rail.xyz(), 2).withBefore(rail));
+        pieces.when(() -> TrackPieces.consumeUpTo(player, 2)).thenReturn(1);
+        TrackCommands.finish(player, start(), end());
+        verify(registry).persistPoints(eq(rail.getId()), anyList(), eq(true));
+    }
+
+    @Test
+    void refusesAmbiguousRepairsAndDiggingDuringConstruction() {
+        TrackCommands.repairAt(player, null);
+        TrackSpline building = rail();
+        for (int i = 0; i < 2; i++) {
+            TrackSpline rail = rail();
+            tracks.put(rail.getId(), rail.withSegment(0, rail.segment(0).withBroken(true)));
+        }
+        TrackCommands.repairAt(player, new Location(world, 8, 67, 8));
+        TrackCommands.repairAt(player, start());
+        pieces.verify(() -> TrackPieces.consumeOne(player), never());
+        digTarget(building, DigResult.none());
+        animation.when(() -> TrackBuildAnimator.isBuilding(building.getId())).thenReturn(true);
+        TrackCommands.digAt(player, start());
+        verify(registry, never()).digAt(any(), anyInt(), any());
     }
 
     @Test

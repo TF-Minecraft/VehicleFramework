@@ -33,6 +33,14 @@ public final class TrackToolListener implements Listener {
 			return;
 		}
 		Player player = event.getPlayer();
+		if (layer && player.isSneaking() && action == Action.RIGHT_CLICK_BLOCK) {
+			if (event.useInteractedBlock() != org.bukkit.event.Event.Result.DENY
+					&& event.useItemInHand() != org.bukkit.event.Event.Result.DENY) {
+				event.setCancelled(true);
+				TrackCommands.repairAt(player, clickLocation(player, block));
+			}
+			return;
+		}
 		event.setCancelled(true);
 		Location at = clickLocation(player, block);
 		if (junction) {

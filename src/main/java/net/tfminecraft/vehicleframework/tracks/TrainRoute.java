@@ -92,9 +92,15 @@ public final class TrainRoute {
 			double step = Math.min(left, ahead);
 			double nextS = TrackJunction.wrapS(at.s() + direction * step, spline.length(), spline.isLoop());
 			double travelled = Math.abs(distance) - left;
+			boolean diverge = next != null && !fromBranch && direction == next.facingSign
+					&& choices.getOrDefault(next.id, select && next.thrown);
 			if (stopAtBreak) {
 				TrackAdvance advanced = spline.advance(at.s(), direction * step);
-				if (advanced.stoppedAtBreak) {
+				// When turning out, an edge starting exactly at the frog is on the
+				// unused stem. The next iteration checks entry onto the branch.
+				boolean unusedArm = diverge && Math.abs(ahead - step) <= 1e-9
+						&& Math.abs(advanced.s - nextS) <= 1e-9;
+				if (advanced.stoppedAtBreak && !unusedArm) {
 					double moved = TrackJunctionTravel.ahead(at.s(), advanced.s, direction,
 							spline.isLoop(), spline.length());
 					record(pieces, spline, at.s(), direction, moved, travelled);
@@ -120,8 +126,6 @@ public final class TrainRoute {
 				at = new Position(next.stemSplineId, next.s, at.orientation() * next.crossingSign());
 				atPoint.add(next.id);
 			} else {
-				boolean diverge = direction == next.facingSign
-						&& choices.getOrDefault(next.id, select && next.thrown);
 				crossed.put(next.id, diverge);
 				atPoint.add(next.id);
 				if (diverge) {
@@ -131,6 +135,12 @@ public final class TrainRoute {
 			}
 		}
 		return new Walk(at, left, false, crossed);
+	}
+
+	/** Touching a break at the outermost wheel still allows backing away. */
+	public boolean damagedUnder(Position centre, double front, double rear) {
+		return walk(centre, Math.max(0, front - 1e-7), false, true).broken()
+				|| walk(centre, -Math.max(0, rear - 1e-7), false, true).broken();
 	}
 
 	public Walk walk(Position start, double distance) {

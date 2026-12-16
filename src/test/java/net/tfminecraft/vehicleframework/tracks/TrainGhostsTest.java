@@ -502,6 +502,42 @@ class TrainGhostsTest {
 	private record Live(ActiveVehicle loco, ActiveVehicle car, TrainHandler train, FuelTank tank, SeatHandler seats) {
 	}
 
+	@Test
+	void middleCarCanExtendTheSweptWheelSpanAtEitherEnd() {
+		Live live = live(false);
+		ActiveVehicle last = mock(ActiveVehicle.class);
+		when(last.getTrainHandler()).thenReturn(mock(TrainHandler.class));
+		when(live.car.getTrainHandler().leadingWheel(-1)).thenReturn(-6.0);
+		when(live.car.getTrainHandler().leadingWheel(1)).thenReturn(5.0);
+		TrainHandler.Layout layout = new TrainHandler.Layout(List.of(live.loco, live.car, last),
+				new double[]{0, 2, 4}, new double[]{1, 1, 1}, Map.of());
+		assertEquals(8, layout.wheelExtent(-1));
+		assertEquals(3, layout.wheelExtent(1));
+	}
+
+	@Test
+	void captureCannotResynchroniseAcrossDamage() {
+		Live live = live(false);
+		when(live.train.getS()).thenReturn(107.0);
+		TrackSpline rail = TrackSpline.fromPoints(line.getId(), "world", false, List.of(
+				new double[]{0,64,0}, new double[]{0,64,109}, new double[]{0,64,110}, new double[]{0,64,400}));
+		registry.replace(rail.withSegment(1, rail.segment(1).withBroken(true)));
+		GhostTrain captured = TrainGhosts.capture(live.loco, live.train.layout());
+		GhostTrain ghost = GhostTrain.fromJson(captured.toJson(), captured.tape);
+		assertEquals(107, ghost.place(registry).getFirst().s(), 1e-8);
+		ghost.run(10, registry);
+		assertEquals(107, ghost.place(registry).getFirst().s(), 1e-8);
+		GhostTrain.State held = ghost.state();
+		registry.replace(rail);
+		ghost.run(10, registry);
+		assertTrue(ghost.place(registry).getFirst().s() > 110);
+		ghost.restore(held);
+		assertEquals(107, ghost.place(registry).getFirst().s(), 1e-8);
+		registry.delete(line.getId());
+		ghost.holdIfBlocked(registry, 107);
+		assertNull(ghost.place(registry));
+	}
+
 	private Live live(boolean gearedEngine) {
 		ActiveVehicle loco = mock(ActiveVehicle.class);
 		ActiveVehicle car = mock(ActiveVehicle.class);

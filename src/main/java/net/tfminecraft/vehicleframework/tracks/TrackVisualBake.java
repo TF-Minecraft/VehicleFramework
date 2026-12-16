@@ -27,6 +27,7 @@ public final class TrackVisualBake {
 				continue;
 			}
 			if (mappedEdgeBroken(spline, i)) {
+				out.add(piece(spline, i, 1));
 				used[i] = true;
 				continue;
 			}
@@ -147,7 +148,8 @@ public final class TrackVisualBake {
 		z /= length;
 		TrackSample first = samples.get(start);
 		int fromEdge = edges.iterator().next();
-		TrackVisual.Type type = length >= 3
+		TrackVisual.Type type = spline.segment(fromEdge).broken ? TrackVisual.Type.DAMAGED
+				: length >= 3
 				? TrackVisual.Type.LARGE
 				: length == 2 ? TrackVisual.Type.MEDIUM : TrackVisual.Type.SMALL;
 		return new TrackVisual(type, start, length, fromEdge, edges.size(), x, y, z, first.yaw, first.pitch);

@@ -73,6 +73,13 @@ public final class TrackStore {
 		}
 	}
 
+	/** A reload must see every previously accepted save, including construction rollback. */
+	synchronized void flush() {
+		if (writer != null) {
+			java.util.concurrent.CompletableFuture.runAsync(() -> {}, writer).join();
+		}
+	}
+
 	private synchronized void submit(File file, Runnable write) {
 		if (writer == null) {
 			write.run();

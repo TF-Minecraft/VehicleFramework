@@ -994,6 +994,24 @@ class TrainReversePlacementTest {
     }
 
     @Test
+    void damageUnderTheConsistAndAtTheLeadingWheelStopsMovement() {
+        TrackSpline track = denseTrack();
+        TrainHandler loco = consist(track, 60);
+        registry.replace(track.withSegment(50, track.segment(50).withBroken(true)));
+        loco.v.getAccessPanel().setSpeed(1);
+        loco.splineTick();
+        assertPositions(loco, track, 60);
+        registry.replace(track.withSegment(60, track.segment(60).withBroken(true)));
+        loco.v.getAccessPanel().setSpeed(1);
+        loco.splineTick();
+        assertPositions(loco, track, 60);
+        registry.replace(track);
+        loco.v.getAccessPanel().setSpeed(1);
+        loco.splineTick();
+        assertPositions(loco, track, 61);
+    }
+
+    @Test
     void breakingTrackPieceElsewhereKeepsTrainPosition() {
         TrackSpline track = denseTrack();
         TrainHandler loco = consist(track, 60);

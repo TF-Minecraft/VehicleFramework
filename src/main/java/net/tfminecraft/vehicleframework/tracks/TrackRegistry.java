@@ -36,6 +36,16 @@ public final class TrackRegistry {
 	// Bumped on every change to the splines or junctions, so a standing train can tell its
 	// placements still hold. Changed only on the server thread.
 	private volatile long version;
+	private long damageVersion = -1;
+	private boolean damaged;
+
+	public boolean hasDamage() {
+		if (damageVersion != version) {
+			damaged = splines.values().stream().anyMatch(TrackSpline::hasDamage);
+			damageVersion = version;
+		}
+		return damaged;
+	}
 	private BiConsumer<TrackSpline, List<TrackSpline>> rebuilt = (old, next) -> {
 	};
 	private Predicate<UUID> occupied = id -> false;
@@ -84,6 +94,7 @@ public final class TrackRegistry {
 	}
 
 	public void loadFromDisk() {
+		store.flush();
 		splines.clear();
 		version++;
 		junctions.clear();
@@ -144,6 +155,10 @@ public final class TrackRegistry {
 			double bx, double by, double bz, int connectionBudget) throws TrackLayException {
 		Optional<TrackEnd> atA = findEnd(world, ax, ay, az);
 		Optional<TrackEnd> atB = findEnd(world, bx, by, bz);
+		if (atA.filter(e -> TrackBuildAnimator.isBuilding(e.spline.getId())).isPresent()
+				|| atB.filter(e -> TrackBuildAnimator.isBuilding(e.spline.getId())).isPresent()) {
+			throw new TrackLayException(TrackMessages.plain("rail-building"));
+		}
 		TrackLog.layAttempt(world, ax, ay, az, bx, by, bz, atA.isPresent(), atB.isPresent());
 		try {
 			if (atA.isPresent() && atB.isPresent()
@@ -207,6 +222,9 @@ public final class TrackRegistry {
 		TrackEnd best = null;
 		double bestD = Cache.trackJoinDistance;
 		for (TrackSpline spline : inWorld(world)) {
+			if (spline.isLoop()) {
+				continue;
+			}
 			TrackSample first = spline.first();
 			TrackSample last = spline.last();
 			// An end that meets a frog is joined already; laying on from it would pull it off the stem.
@@ -352,7 +370,8 @@ public final class TrackRegistry {
 			boolean floorFirst = index == 0;
 			boolean floorLast = index != 0;
 			TrackResettle.resettle(bukkitWorld, xyz, floorFirst, floorLast);
-			TrackSpline next = TrackSpline.fromPoints(id, spline.getWorld(), false, xyz);
+			TrackSpline next = TrackSpline.fromPoints(id, spline.getWorld(), false, xyz)
+					.retain(spline, floorFirst ? 1 : 0, 0, xyz.size() - 1, false);
 			replace(next);
 			rehomeJunctions(saved, spline, false, next);
 			reattachBranches(branchSaved, spline, next);
@@ -365,14 +384,16 @@ public final class TrackRegistry {
 		TrackSpline rest = null;
 		if (head.size() >= 2) {
 			TrackResettle.resettle(bukkitWorld, head, false, true);
-			start = TrackSpline.fromPoints(id, spline.getWorld(), false, head);
+			start = TrackSpline.fromPoints(id, spline.getWorld(), false, head)
+					.retain(spline, 0, 0, head.size() - 1, false);
 			splines.put(start.getId(), start);
 			version++;
 			store.save(start);
 		}
 		if (tail.size() >= 2) {
 			TrackResettle.resettle(bukkitWorld, tail, true, false);
-			rest = TrackSpline.fromPoints(UUID.randomUUID(), spline.getWorld(), false, tail);
+			rest = TrackSpline.fromPoints(UUID.randomUUID(), spline.getWorld(), false, tail)
+					.retain(spline, index + 1, 0, tail.size() - 1, false);
 			splines.put(rest.getId(), rest);
 			version++;
 			store.save(rest);
@@ -426,8 +447,8 @@ public final class TrackRegistry {
 		TrackSpline next = TrackSpline.fromPoints(
 				spline.getId(),
 				spline.getWorld(),
-				TrackSpline.shouldLoop(merged, Cache.trackJoinDistance),
-				merged);
+				false,
+				merged).extendFrom(spline, end.prepend);
 		TrackSpline stored = replace(next);
 		rehomeJunctions(saved, spline, false, stored);
 		return new StrokeLay(stored, extra, previousCount);
@@ -499,7 +520,8 @@ public final class TrackRegistry {
 			merged.addAll(spline.xyz());
 			merged.addAll(extra.subList(1, extra.size()));
 		}
-		TrackSpline stored = replace(TrackSpline.fromPoints(spline.getId(), spline.getWorld(), false, merged));
+		TrackSpline stored = replace(TrackSpline.fromPoints(spline.getId(), spline.getWorld(), false, merged)
+				.extendFrom(spline, end.prepend));
 		rehomeJunctions(saved, spline, false, stored);
 		TrackJunction placed = putJunction(rejoinJunction(rejoin, stored.getId(), !end.prepend, extra));
 		TrackLog.junctionBranch(stored, rejoin.stem.getId(), placed.id);
@@ -586,7 +608,7 @@ public final class TrackRegistry {
 		if (displays != null) {
 			displays.despawnSpline(spline.getId());
 		}
-		TrackSpline next = TrackSpline.fromPoints(spline.getId(), spline.getWorld(), true, merged);
+		TrackSpline next = TrackSpline.fromPoints(spline.getId(), spline.getWorld(), true, merged).extendFrom(spline, false);
 		return new StrokeLay(replace(next), extra, 0);
 	}
 
@@ -659,8 +681,10 @@ public final class TrackRegistry {
 		TrackSpline next = TrackSpline.fromPoints(
 				keep,
 				from.spline.getWorld(),
-				TrackSpline.shouldLoop(merged, Cache.trackJoinDistance),
-				merged);
+				false,
+				merged)
+				.retain(oldKeep, 0, flip ? merged.size() - fromPart.size() : 0, fromPart.size() - 1, keepReversed)
+				.retain(oldDrop, 0, flip ? 0 : merged.size() - toPart.size(), toPart.size() - 1, dropReversed);
 		TrackSpline stored = replaceQuietly(next);
 		rehomeJunctions(keepSaved, oldKeep, keepReversed, stored);
 		rehomeJunctions(dropSaved, oldDrop, dropReversed, stored);
@@ -717,7 +741,10 @@ public final class TrackRegistry {
 	public TrackSpline replace(TrackSpline spline) {
 		TrackSpline previous = splines.get(spline.getId());
 		TrackSpline next = replaceQuietly(spline);
-		if (previous != null && previous != next) {
+		// Segment-only changes keep every position valid. Retracking also ends
+		// unloaded timetable runs, so reserve it for a change in geometry.
+		if (previous != null && previous != next && (previous.isLoop() != next.isLoop()
+				|| !previous.getWorld().equals(next.getWorld()) || !previous.getSamples().equals(next.getSamples()))) {
 			rebuilt.accept(previous, List.of(next));
 		}
 		return next;
@@ -733,6 +760,10 @@ public final class TrackRegistry {
 	}
 
 	public void persistPoints(UUID id, List<double[]> points) {
+		persistPoints(id, points, false);
+	}
+
+	void persistPoints(UUID id, List<double[]> points, boolean prepend) {
 		TrackSpline current = splines.get(id);
 		if (current == null) {
 			return;
@@ -748,8 +779,9 @@ public final class TrackRegistry {
 		replace(TrackSpline.fromPoints(
 				id,
 				current.getWorld(),
-				TrackSpline.shouldLoop(points, Cache.trackJoinDistance),
-				points));
+				false,
+				points).retain(current, prepend ? current.getSamples().size() - points.size() : 0,
+						0, points.size() - 1, false));
 	}
 
 	public TrackSpline layBranch(
@@ -789,6 +821,10 @@ public final class TrackRegistry {
 			}
 			int facing = facingSign < 0 ? -1 : 1;
 			Optional<TrackEnd> end = findEnd(world, x, y, z).filter(found -> !found.spline.getId().equals(stemId));
+			if (TrackBuildAnimator.isBuilding(stemId)
+					|| end.filter(e -> TrackBuildAnimator.isBuilding(e.spline.getId())).isPresent()) {
+				throw new TrackLayException(TrackMessages.plain("rail-building"));
+			}
 			if (end.isPresent()) {
 				TrackEnd to = end.get();
 				TrackSample target = to.prepend ? to.spline.first() : to.spline.last();
@@ -1526,7 +1562,8 @@ public final class TrackRegistry {
 		}
 		// The new open end is where the turnout was cut off; a frog at the other end keeps its place.
 		TrackResettle.resettle(bukkitWorld, rest, !junction.atEnd, junction.atEnd);
-		TrackSpline next = replace(TrackSpline.fromPoints(branchId, branch.getWorld(), false, rest));
+		TrackSpline next = replace(TrackSpline.fromPoints(branchId, branch.getWorld(), false, rest)
+				.retain(branch, junction.atEnd ? 0 : xyz.size() - rest.size(), 0, rest.size() - 1, false));
 		return DigResult.removedJunctionTurnout(next);
 	}
 

@@ -32,6 +32,10 @@ public final class GhostTrain {
 	final List<String> owners;
 	final double[] offsets;
 	final double[] reaches;
+	double frontWheel;
+	double rearWheel;
+	// A stopped train can be behind its playback clock when its chunk unloads.
+	private Double heldS;
 	final ThrottleTape tape;
 	TapeTimetable.Clock clock;
 	final Map<UUID, Boolean> routes = new LinkedHashMap<>();
@@ -63,6 +67,11 @@ public final class GhostTrain {
 		this.owners = new ArrayList<>(owners);
 		this.offsets = offsets.clone();
 		this.reaches = reaches.clone();
+		// Older runs only stored coupler reaches.
+		for (int i = 0; i < offsets.length; i++) {
+			frontWheel = Math.max(frontWheel, reaches[i] - offsets[i]);
+			rearWheel = Math.max(rearWheel, reaches[i] + offsets[i]);
+		}
 		this.tape = tape;
 		this.clock = clock;
 		this.routes.putAll(routes);
@@ -104,11 +113,19 @@ public final class GhostTrain {
 		if (stalled()) {
 			return List.of();
 		}
-		TapeTimetable.Advance advance = TapeTimetable.advance(tape, clock, ticks, Cache.trainDockMinStopTicks);
+		boolean checkDamage = registry != null && registry.hasDamage();
+		if (heldS != null) {
+			holdIfBlocked(registry, heldS);
+			if (heldS != null) {
+				return List.of();
+			}
+		}
+		TapeTimetable.Advance advance = TapeTimetable.advance(tape, clock, ticks, Cache.trainDockMinStopTicks,
+				checkDamage ? (a, b) -> blocked(registry, a, b) : null);
 		int from = clock.cursor();
 		int to = advance.clock().cursor();
 		for (int i = from; i != to; i = (i + 1) % tape.size()) {
-			crossed(registry, tape.sample(i), tape.sample(i + 1));
+			crossed(registry, tape.sample(i), tape.sample(i + 1), routes);
 		}
 		clock = advance.clock();
 		switchesAhead(registry);
@@ -119,13 +136,87 @@ public final class GhostTrain {
 		return advance.stops();
 	}
 
+	/** Check the entire move to the recorded position on the arm the tape takes.
+	 * Keep the actual position and the tape clock separately until repair. */
+	void holdIfBlocked(TrackRegistry registry, double actual) {
+		switchesAhead(registry);
+		TapeTimetable.Place target = TapeTimetable.place(tape, clock, registry);
+		TrackSpline spline = TapeTimetable.track(registry, target.splineId());
+		if (spline == null) {
+			return;
+		}
+		double delta = ThrottleTape.along(actual, target.s(), spline.length(), spline.isLoop());
+		double travel = delta * target.orientation();
+		TrainRoute.Position start = new TrainRoute.Position(spline.getId(), actual, target.orientation());
+		boolean blocked = new TrainRoute(registry, routes).damagedUnder(start,
+				frontWheel + Math.max(0, travel), rearWheel + Math.max(0, -travel));
+		heldS = blocked ? actual : null;
+	}
+
+	// Check every interval before committing its clock, fuel or station events. A tape can
+	// cross several edges, a switch or even a complete circuit in one server update.
+	private boolean blocked(TrackRegistry registry, TapeTimetable.Clock from, TapeTimetable.Clock to) {
+		TapeTimetable.Place a = TapeTimetable.place(tape, from, registry);
+		TapeTimetable.Place b = TapeTimetable.place(tape, to, registry);
+		TrackSpline first = TapeTimetable.track(registry, a.splineId());
+		TrackSpline last = TapeTimetable.track(registry, b.splineId());
+		if (first == null || last == null) {
+			return false; // Missing track is handled by place().
+		}
+		// Speculative sweeps must never change the switches under the actual cars.
+		Map<UUID, Boolean> choices = new HashMap<>(routes);
+		double front = frontWheel, rear = rearWheel;
+		TrainRoute route = new TrainRoute(registry, choices);
+		TrainRoute.Position start = new TrainRoute.Position(first.getId(), a.s(), a.orientation());
+		if (first == last) {
+			double distance = ThrottleTape.along(a.s(), b.s(), first.length(), first.isLoop()) * a.orientation();
+			switchesAhead(registry, from.cursor(), Math.abs(distance), choices);
+			return route.damagedUnder(start, front + Math.max(0, distance), rear + Math.max(0, -distance));
+		}
+		// A switch transition jumps from one tape sample to another. Check both legs,
+		// including the part between the last sample on each line and the frog.
+		TrackJunction nearest = null;
+		double shortest = Double.POSITIVE_INFINITY;
+		for (TrackJunction j : registry.junctions()) {
+			boolean leavingStem = first.getId().equals(j.stemSplineId) && last.getId().equals(j.branchSplineId);
+			if (!leavingStem && !(last.getId().equals(j.stemSplineId) && first.getId().equals(j.branchSplineId))) {
+				continue;
+			}
+			double distance = Math.abs(toFrog(first, a.s(), j)) + Math.abs(toFrog(last, b.s(), j));
+			if (distance < shortest) {
+				nearest = j;
+				shortest = distance;
+			}
+		}
+		TrainRoute.Position end = new TrainRoute.Position(last.getId(), b.s(), b.orientation());
+		if (nearest != null) {
+			switchesAhead(registry, from.cursor(), shortest, choices);
+			choices.put(nearest.id, true);
+			if (blockedBeforeFrog(first, a.s(), nearest) || blockedBeforeFrog(last, b.s(), nearest)) {
+				return true;
+			}
+		}
+		return route.damagedUnder(start, front, rear) || route.damagedUnder(end, front, rear);
+	}
+
+	private static boolean blockedBeforeFrog(TrackSpline track, double s, TrackJunction junction) {
+		double leg = toFrog(track, s, junction);
+		// Only the open interval is on this leg. The rail beyond the frog isn't used.
+		return track.advance(s, Math.copySign(Math.max(0, Math.abs(leg) - 1e-8), leg)).stoppedAtBreak;
+	}
+
+	private static double toFrog(TrackSpline track, double s, TrackJunction junction) {
+		double frog = track.getId().equals(junction.stemSplineId) ? junction.s : junction.branchFrogS(track.length());
+		return ThrottleTape.along(s, frog, track.length(), track.isLoop());
+	}
+
 	/** What a step changes, so a step that would run into another train can be taken back. */
 	record State(TapeTimetable.Clock clock, Map<UUID, Boolean> routes, double fuel, int reserve, int consumed,
-			List<Spot> spots) {
+			List<Spot> spots, Double heldS) {
 	}
 
 	State state() {
-		return new State(clock, new LinkedHashMap<>(routes), fuel, reserve, consumed, spots);
+		return new State(clock, new LinkedHashMap<>(routes), fuel, reserve, consumed, spots, heldS);
 	}
 
 	void restore(State state) {
@@ -136,19 +227,24 @@ public final class GhostTrain {
 		reserve = state.reserve();
 		consumed = state.consumed();
 		spots = state.spots();
+		heldS = state.heldS();
 	}
 
 	// Pushing, the cars run ahead of the locomotive onto the switches it is about to take.
 	private void switchesAhead(TrackRegistry registry) {
-		double length = 0;
+		switchesAhead(registry, clock.cursor(), 0, routes);
+	}
+
+	private void switchesAhead(TrackRegistry registry, int cursor, double travel, Map<UUID, Boolean> choices) {
+		double length = Math.max(frontWheel, rearWheel);
 		for (int i = 0; i < offsets.length; i++) {
 			length = Math.max(length, offsets[i] + reaches[i]);
 		}
 		double went = 0;
-		for (int k = 0; k < LOOK_AHEAD && went <= length; k++) {
-			ThrottleTape.Sample a = tape.sample(clock.cursor() + k);
-			ThrottleTape.Sample b = tape.sample(clock.cursor() + k + 1);
-			crossed(registry, a, b);
+		for (int k = 0; k < LOOK_AHEAD && went <= length + travel; k++) {
+			ThrottleTape.Sample a = tape.sample(cursor + k);
+			ThrottleTape.Sample b = tape.sample(cursor + k + 1);
+			crossed(registry, a, b, choices);
 			went += Math.min(Math.abs(b.s - a.s), 4);
 		}
 	}
@@ -163,7 +259,7 @@ public final class GhostTrain {
 	}
 
 	// Moving between a stem and its branch: the cars behind follow the locomotive's way.
-	private void crossed(TrackRegistry registry, ThrottleTape.Sample a, ThrottleTape.Sample b) {
+	private void crossed(TrackRegistry registry, ThrottleTape.Sample a, ThrottleTape.Sample b, Map<UUID, Boolean> choices) {
 		String from = a.resolvedSpline(tape.getSplineId());
 		String to = b.resolvedSpline(tape.getSplineId());
 		if (registry == null || from.equalsIgnoreCase(to)) {
@@ -174,7 +270,7 @@ public final class GhostTrain {
 			String branch = String.valueOf(junction.branchSplineId);
 			if ((stem.equalsIgnoreCase(from) && branch.equalsIgnoreCase(to))
 					|| (branch.equalsIgnoreCase(from) && stem.equalsIgnoreCase(to))) {
-				routes.put(junction.id, true);
+				choices.put(junction.id, true);
 			}
 		}
 	}
@@ -190,7 +286,7 @@ public final class GhostTrain {
 			return null;
 		}
 		TrainRoute route = new TrainRoute(registry, routes);
-		TrainRoute.Position at = new TrainRoute.Position(leadTrack.getId(), lead.s(), lead.orientation());
+		TrainRoute.Position at = new TrainRoute.Position(leadTrack.getId(), heldS == null ? lead.s() : heldS, lead.orientation());
 		int bodyTravel = lead.sign() * lead.orientation();
 		Map<UUID, Boolean> used = new HashMap<>();
 		List<Spot> out = new ArrayList<>();
@@ -202,6 +298,12 @@ public final class GhostTrain {
 			TrackSpline track = registry.get(car.splineId()).orElseThrow();
 			TrackPose pose = TrainRoute.facing(track.sampleAt(car.s()), car.orientation());
 			out.add(new Spot(car.splineId(), car.s(), car.orientation(), bodyTravel * car.orientation(), pose));
+		}
+		// A centre can clear a frog before its last wheel. Until that wheel clears
+		// it, damage checks must follow the same arm the car actually used.
+		if (!routes.isEmpty()) {
+			used.putAll(route.walk(at, frontWheel).junctions());
+			used.putAll(route.walk(at, -rearWheel).junctions());
 		}
 		routes.keySet().retainAll(used.keySet());
 		spots = out;
@@ -227,6 +329,11 @@ public final class GhostTrain {
 		}
 		json.put("offsets", offsetList);
 		json.put("reaches", reachList);
+		if (heldS != null) {
+			json.put("heldS", heldS);
+		}
+		json.put("frontWheel", frontWheel);
+		json.put("rearWheel", rearWheel);
 		json.put("cursor", (long) clock.cursor());
 		json.put("ticks", (long) clock.ticksAt());
 		JSONObject switches = new JSONObject();
@@ -296,6 +403,9 @@ public final class GhostTrain {
 				json.get("fuelPath") == null ? null : String.valueOf(json.get("fuelPath")),
 				(int) number(json.get("fuelPerItem"), 0), (int) number(json.get("reserve"), 0));
 		ghost.fuelCars = fuelCars;
+		ghost.heldS = json.get("heldS") instanceof Number held ? held.doubleValue() : null;
+		ghost.frontWheel = number(json.get("frontWheel"), ghost.frontWheel);
+		ghost.rearWheel = number(json.get("rearWheel"), ghost.rearWheel);
 		return ghost;
 	}
 

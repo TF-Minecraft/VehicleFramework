@@ -62,7 +62,7 @@ class TrackVisualBakeTest {
 		spline = spline.withSegment(2, new TrackSegment(2, true, 1.0));
 		List<TrackVisual> visuals = TrackVisualBake.bake(spline);
 		assertTrue(visuals.stream().noneMatch(v -> v.type == TrackVisual.Type.LARGE));
-		assertTrue(visuals.stream().noneMatch(v -> v.startIndex == 2));
+		assertTrue(visuals.stream().anyMatch(v -> v.startIndex == 2 && v.type == TrackVisual.Type.DAMAGED));
 	}
 
 	@Test

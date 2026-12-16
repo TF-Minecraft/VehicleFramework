@@ -30,6 +30,11 @@ public final class TapeTimetable {
 
 	/** Moves the clock {@code ticks} on, round the end of the tape to its start. */
 	public static Advance advance(ThrottleTape tape, Clock from, int ticks, int minStopTicks) {
+		return advance(tape, from, ticks, minStopTicks, null);
+	}
+
+	static Advance advance(ThrottleTape tape, Clock from, int ticks, int minStopTicks,
+			java.util.function.BiPredicate<Clock, Clock> blocked) {
 		if (tape == null || tape.isEmpty()) {
 			return new Advance(from, 0, List.of());
 		}
@@ -43,7 +48,11 @@ public final class TapeTimetable {
 			ThrottleTape.Sample sample = tape.sample(cursor);
 			int remaining = sample.holdTicks - at;
 			if (remaining <= 0) {
-				cursor = (cursor + 1) % n;
+				int following = (cursor + 1) % n;
+				if (blocked != null && blocked.test(new Clock(cursor, at), new Clock(following, 0))) {
+					break;
+				}
+				cursor = following;
 				at = 0;
 				ThrottleTape.Sample next = tape.sample(cursor);
 				if (next.throttle == 0 && next.holdTicks >= Math.max(1, minStopTicks)) {
@@ -52,6 +61,9 @@ public final class TapeTimetable {
 				continue;
 			}
 			int take = Math.min(remaining, left);
+			if (blocked != null && blocked.test(new Clock(cursor, at), new Clock(cursor, at + take))) {
+				break;
+			}
 			at += take;
 			left -= take;
 			max = Math.max(max, Math.abs(sample.throttle));

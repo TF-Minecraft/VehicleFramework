@@ -23,6 +23,24 @@ class TrackStoreTest {
 	}
 
 	@Test
+	void reloadReadsOnlyThePaidPrefixAndLeavesTheWriterRunning(@TempDir Path dir) {
+		TrackRegistry registry = new TrackRegistry(dir.toFile());
+		registry.writeInBackground();
+		try {
+			UUID id = UUID.randomUUID();
+			registry.replace(track(id, 500));
+			registry.persistPoints(id, track(id, 20).xyz());
+			registry.loadFromDisk();
+			assertEquals(21, registry.get(id).orElseThrow().getSamples().size());
+			registry.replace(track(id, 30));
+			registry.loadFromDisk();
+			assertEquals(31, registry.get(id).orElseThrow().getSamples().size());
+		} finally {
+			registry.close();
+		}
+	}
+
+	@Test
 	void backgroundSaves_leaveLatestTrackOnDiskOnceClosed(@TempDir Path dir) {
 		TrackStore store = new TrackStore(dir.toFile());
 		store.writeInBackground();

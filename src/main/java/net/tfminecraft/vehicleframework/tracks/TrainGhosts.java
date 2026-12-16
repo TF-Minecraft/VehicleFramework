@@ -225,6 +225,11 @@ public final class TrainGhosts {
 				useFuel ? tank.getCapacity() : 0,
 				fuelPath, perItem, reserve);
 		ghost.fuelCars = fuelCars;
+		ghost.frontWheel = layout.wheelExtent(1);
+		ghost.rearWheel = layout.wheelExtent(-1);
+		if (registry.hasDamage()) {
+			ghost.holdIfBlocked(registry, train.getS());
+		}
 		return ghost;
 	}
 

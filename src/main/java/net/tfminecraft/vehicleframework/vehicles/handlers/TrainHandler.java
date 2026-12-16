@@ -750,6 +750,15 @@ public class TrainHandler {
 	 * along the track, how far each reaches to its couplers, and the switches they are on.
 	 */
 	public record Layout(List<ActiveVehicle> cars, double[] offsets, double[] reaches, Map<UUID, Boolean> routes) {
+		/** Outermost support over the whole consist, measured from the locomotive centre. */
+		public double wheelExtent(int direction) {
+			double extent = 0;
+			for (int i = 0; i < cars.size(); i++) {
+				double wheel = cars.get(i).getTrainHandler().leadingWheel(direction) - offsets[i];
+				extent = Math.max(extent, direction * wheel);
+			}
+			return extent;
+		}
 	}
 
 	public Layout layout() {
@@ -1225,11 +1234,15 @@ public class TrainHandler {
 	private Position leadingPosition(List<CarPlacement> cars, int direction) {
 		if (cars.isEmpty()) { return null; }
 		CarPlacement car = direction > 0 ? cars.get(0) : cars.get(cars.size() - 1);
+		return route().walk(car.position(), car.vehicle.getTrainHandler().leadingWheel(direction)).position();
+	}
+
+	public double leadingWheel(int direction) {
 		double offset = 0;
-		for (double wheel : car.vehicle.getTrainHandler().supportOffsets()) {
+		for (double wheel : supportOffsets()) {
 			offset = direction > 0 ? Math.max(offset, wheel) : Math.min(offset, wheel);
 		}
-		return route().walk(car.position(), offset).position();
+		return offset;
 	}
 
 	/** Retain each occupied switch, including adjacent switches spanned by one consist. */
@@ -1538,13 +1551,22 @@ public class TrainHandler {
 		double step = distance / steps;
 		int direction = distance < 0 ? -1 : 1;
 		double moved = 0;
-		boolean blocked = false;
-		boolean trackEnd = false;
+		Layout wheels = VehicleFramework.getTrackRegistry().hasDamage() ? layout() : null;
+		double front = wheels == null ? 0 : wheels.wheelExtent(1);
+		double rear = wheels == null ? 0 : wheels.wheelExtent(-1);
+		boolean blocked = wheels != null && route().damagedUnder(position(), front, rear);
+		boolean trackEnd = blocked;
 		edgeBlocked = false;
-		for (int i = 0; i < steps; i++) {
+		for (int i = 0; !blocked && i < steps; i++) {
 			StepState before = stepState();
-			Position lead = leadingPosition(accepted, direction);
-			TrainRoute.Walk leading = route().walk(lead, step, true, false);
+			Position lead = wheels == null ? leadingPosition(accepted, direction)
+					: route().walk(position(), direction > 0 ? front : -rear).position();
+			TrainRoute.Walk leading = route().walk(lead, step, true, true);
+			if (leading.broken()) {
+				blocked = true;
+				trackEnd = true;
+				break;
+			}
 			leading.junctions().forEach(junctionRoutes::putIfAbsent);
 			TrainRoute.Walk advance = route().walk(position(), step, false, true);
 			advance.junctions().forEach(junctionRoutes::putIfAbsent);

@@ -238,6 +238,13 @@ class TrackRuntimeCoverageTest {
             commands.when(() -> TrackCommands.skipDuplicateToolUse(player)).thenReturn(true);
             for (Material tool : List.of(Material.STICK, Material.GOLD_NUGGET, Material.REDSTONE)) listener.onInteract(click(tool == Material.REDSTONE ? Action.RIGHT_CLICK_BLOCK : Action.LEFT_CLICK_BLOCK, stack(tool, 1), stone, EquipmentSlot.HAND));
             effects.verify(() -> TrackFx.hit(stone), times(1));
+            when(player.isSneaking()).thenReturn(true);
+            listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.STICK, 1), stone, EquipmentSlot.HAND));
+            commands.verify(() -> TrackCommands.repairAt(eq(player), any()));
+            PlayerInteractEvent denied = click(Action.RIGHT_CLICK_BLOCK, stack(Material.STICK, 1), stone, EquipmentSlot.HAND);
+            denied.setCancelled(true);
+            listener.onInteract(denied);
+            commands.verify(() -> TrackCommands.repairAt(eq(player), any()), times(1));
         }
     }
     PlayerInteractEvent click(Action action, ItemStack item, Block block, EquipmentSlot hand) { return new PlayerInteractEvent(player, action, item, block, BlockFace.UP, hand); }
