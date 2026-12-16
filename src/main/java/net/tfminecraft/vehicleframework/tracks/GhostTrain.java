@@ -125,7 +125,7 @@ public final class GhostTrain {
 		int from = clock.cursor();
 		int to = advance.clock().cursor();
 		for (int i = from; i != to; i = (i + 1) % tape.size()) {
-			crossed(registry, tape.sample(i), tape.sample(i + 1));
+			crossed(registry, tape.sample(i), tape.sample(i + 1), routes);
 		}
 		clock = advance.clock();
 		switchesAhead(registry);
@@ -163,14 +163,14 @@ public final class GhostTrain {
 		if (first == null || last == null) {
 			return false; // Missing track is handled by place().
 		}
-		// A single update may traverse several tape intervals. Look ahead from this
-		// interval, including the movement before the foremost wheel reaches a frog.
-		switchesAhead(registry, from.cursor(), Math.abs(b.s() - a.s()));
+		// Speculative sweeps must never change the switches under the actual cars.
+		Map<UUID, Boolean> choices = new HashMap<>(routes);
 		double front = frontWheel, rear = rearWheel;
-		TrainRoute route = new TrainRoute(registry, routes);
+		TrainRoute route = new TrainRoute(registry, choices);
 		TrainRoute.Position start = new TrainRoute.Position(first.getId(), a.s(), a.orientation());
 		if (first == last) {
 			double distance = ThrottleTape.along(a.s(), b.s(), first.length(), first.isLoop()) * a.orientation();
+			switchesAhead(registry, from.cursor(), Math.abs(distance), choices);
 			return route.damagedUnder(start, front + Math.max(0, distance), rear + Math.max(0, -distance));
 		}
 		// A switch transition jumps from one tape sample to another. Check both legs,
@@ -190,9 +190,8 @@ public final class GhostTrain {
 		}
 		TrainRoute.Position end = new TrainRoute.Position(last.getId(), b.s(), b.orientation());
 		if (nearest != null) {
-			Map<UUID, Boolean> choices = new HashMap<>(routes);
+			switchesAhead(registry, from.cursor(), shortest, choices);
 			choices.put(nearest.id, true);
-			route = new TrainRoute(registry, choices);
 			if (blockedBeforeFrog(first, a.s(), nearest) || blockedBeforeFrog(last, b.s(), nearest)) {
 				return true;
 			}
@@ -233,10 +232,10 @@ public final class GhostTrain {
 
 	// Pushing, the cars run ahead of the locomotive onto the switches it is about to take.
 	private void switchesAhead(TrackRegistry registry) {
-		switchesAhead(registry, clock.cursor(), 0);
+		switchesAhead(registry, clock.cursor(), 0, routes);
 	}
 
-	private void switchesAhead(TrackRegistry registry, int cursor, double travel) {
+	private void switchesAhead(TrackRegistry registry, int cursor, double travel, Map<UUID, Boolean> choices) {
 		double length = Math.max(frontWheel, rearWheel);
 		for (int i = 0; i < offsets.length; i++) {
 			length = Math.max(length, offsets[i] + reaches[i]);
@@ -245,7 +244,7 @@ public final class GhostTrain {
 		for (int k = 0; k < LOOK_AHEAD && went <= length + travel; k++) {
 			ThrottleTape.Sample a = tape.sample(cursor + k);
 			ThrottleTape.Sample b = tape.sample(cursor + k + 1);
-			crossed(registry, a, b);
+			crossed(registry, a, b, choices);
 			went += Math.min(Math.abs(b.s - a.s), 4);
 		}
 	}
@@ -260,7 +259,7 @@ public final class GhostTrain {
 	}
 
 	// Moving between a stem and its branch: the cars behind follow the locomotive's way.
-	private void crossed(TrackRegistry registry, ThrottleTape.Sample a, ThrottleTape.Sample b) {
+	private void crossed(TrackRegistry registry, ThrottleTape.Sample a, ThrottleTape.Sample b, Map<UUID, Boolean> choices) {
 		String from = a.resolvedSpline(tape.getSplineId());
 		String to = b.resolvedSpline(tape.getSplineId());
 		if (registry == null || from.equalsIgnoreCase(to)) {
@@ -271,7 +270,7 @@ public final class GhostTrain {
 			String branch = String.valueOf(junction.branchSplineId);
 			if ((stem.equalsIgnoreCase(from) && branch.equalsIgnoreCase(to))
 					|| (branch.equalsIgnoreCase(from) && stem.equalsIgnoreCase(to))) {
-				routes.put(junction.id, true);
+				choices.put(junction.id, true);
 			}
 		}
 	}

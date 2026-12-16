@@ -137,6 +137,28 @@ class GhostTrainTest {
 		assertEquals(stem.getId().toString(), TapeTimetable.place(ghost.tape, ghost.clock, registry).splineId());
 	}
 
+	@Test
+	void crossingTheLoopSeamDoesNotSelectASidingAfterALaterReversal() {
+		TrackSpline loop = TrackSpline.fromPoints(stem.getId(), "world", true, List.of(
+				new double[]{0,64,0}, new double[]{0,64,100}, new double[]{0,64,40}));
+		registry.replace(loop.withSegment(1, loop.segment(1).withBroken(true)));
+		String s = stem.getId().toString();
+		var samples = new java.util.ArrayList<ThrottleTape.Sample>();
+		samples.add(new ThrottleTape.Sample(199.8, 1, 100, 1, s, null, 1));
+		samples.add(new ThrottleTape.Sample(0.2, 1, 100, 1, s, null, 1));
+		for (int i = 4; i <= 64; i += 4) {
+			samples.add(new ThrottleTape.Sample(i, 1, 100, 1, s, null, 1));
+		}
+		samples.add(new ThrottleTape.Sample(60, -1, -100, 1, s, null, 1));
+		samples.add(new ThrottleTape.Sample(2, -1, -100, 1, branch.getId().toString(), junction.id.toString(), 1));
+		GhostTrain ghost = new GhostTrain("world", List.of("loco", "car"), List.of("a", "a"),
+				new double[]{0, 8}, new double[]{3, 3}, new ThrottleTape(s, samples),
+				new TapeTimetable.Clock(0, 0), Map.of(), 45, true, 2, true, 50, "coal", 10, 2);
+		ghost.run(1, registry);
+		assertEquals(0.2, TapeTimetable.place(ghost.tape, ghost.clock, registry).s(), 1e-8);
+		assertFalse(ghost.routes.containsKey(junction.id));
+	}
+
 	private GhostTrain ghost(double fuel, int reserve) {
 		return new GhostTrain("world", List.of("loco", "car"), List.of("a", "a"), new double[] {0, 8},
 				new double[] {3, 3}, tape(), new TapeTimetable.Clock(0, 0), Map.of(), fuel, true, 2, true, 50,
