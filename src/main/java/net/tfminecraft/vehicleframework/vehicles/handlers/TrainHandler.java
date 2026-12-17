@@ -46,8 +46,6 @@ import net.tfminecraft.vehicleframework.tracks.TrainRoute;
 import net.tfminecraft.vehicleframework.tracks.TrainRoute.Position;
 import net.tfminecraft.vehicleframework.tracks.TrainBlockCollision;
 import net.tfminecraft.vehicleframework.tracks.TrainSpaceHighlight;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.vehicleframework.tracks.TrackClearance;
 import net.tfminecraft.vehicleframework.tracks.TrackFx;
 import net.tfminecraft.vehicleframework.tracks.TrackJunction;
@@ -70,6 +68,8 @@ import net.tfminecraft.vehicleframework.vehicles.handlers.train.Connector;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.Deck;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.DeckBody;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.LocomotiveOverdrive;
+import net.tfminecraft.tlibs.feedback.Message;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class TrainHandler {
 	private final boolean locomotive;
@@ -239,34 +239,34 @@ public class TrainHandler {
 	
 	public boolean attach(Player p, ActiveVehicle target) {
 		if(!isAttachable()) {
-			p.sendMessage("§cThis train car cannot be attached to anything");
+			Texts.send(p, "train.cannot-attach");
 			return false;
 		}
 		if(v.hasParent()) {
-			p.sendMessage("§cThis vehicle is already attached to something!");
+			Texts.send(p, "train.already-attached");
 			return false;
 		}
 		if(!target.getBehaviourHandler().isTrain()) {
-			p.sendMessage("§cThat vehicle is not a train");
+			Texts.send(p, "train.not-a-train");
 			return false;
 		}
 		TrainHandler handler = target.getBehaviourHandler().getTrainHandler();
 		if(!handler.canHaveAttached()) {
-			p.sendMessage("§cTarget train cannot have any cars attached");
+			Texts.send(p, "train.takes-no-cars");
 			return false;
 		}
 		if(target.getTrainHandler().hasChild() || target.getTrainHandler().getPendingChild() != null) {
-			p.sendMessage("§cTarget train already has a car attached");
+			Texts.send(p, "train.has-car");
 			return false;
 		}
 		ActiveVehicle loco = locoOf(target);
 		if (loco == v) {
-			p.sendMessage("§cA train cannot be attached to itself or one of its own cars");
+			Texts.send(p, "train.own-car");
 			return false;
 		}
 		target.getTrainHandler().setChild(v);
 		v.setParent(target);
-		p.sendMessage("§aConnected car to train");
+		Texts.send(p, "train.attached");
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 		if (loco.getTrainHandler().isBound()) {
 			loco.getTrainHandler().placeLoadedCars();
@@ -419,9 +419,11 @@ public class TrainHandler {
 			long now = System.currentTimeMillis();
 			if (now - lastNoFrogChatMs >= 1500) {
 				lastNoFrogChatMs = now;
-				tellCaptain(next == null ? "Junction: no facing turnout ahead of the leading car"
-						: "Junction: press A/D within " + (int) Cache.trackJunctionArmDistance
-						+ " of the leading wheels reaching the turnout");
+				if (next == null) {
+					tellCaptain("train.no-junction");
+				} else {
+					tellCaptain("train.junction-far", "blocks", (int) Cache.trackJunctionArmDistance);
+				}
 			}
 			return;
 		}
@@ -429,7 +431,7 @@ public class TrainHandler {
 		if ((junctionRoutes.containsKey(next.id) || registry.junctionOccupied(next.id)) && next.thrown != diverge) {
 			if (System.currentTimeMillis() - lastNoFrogChatMs >= 1500) {
 				lastNoFrogChatMs = System.currentTimeMillis();
-				tellCaptain("Junction: points locked until the whole train clears");
+				tellCaptain("train.junction-locked");
 			}
 			return;
 		}
@@ -454,22 +456,17 @@ public class TrainHandler {
 
 	private void tellArm(TrackJunction frog, double ahead, String status) {
 		RecorderLog.arm(v, status, armedSide, frog, ahead);
-		tellCaptain("Switch: "
-				+ (frog.thrown ? "diverge" : "through")
-				+ " ("
-				+ status
-				+ "), "
-				+ String.format(java.util.Locale.US, "%.0f", ahead)
-				+ " ahead");
+		tellCaptain(frog.thrown ? "train.switch-diverge" : "train.switch-through",
+				"blocks", String.format(java.util.Locale.US, "%.0f", ahead));
 	}
 
-	private void tellCaptain(String message) {
-		if (v == null || v.getSeatHandler() == null || message == null) {
+	private void tellCaptain(String key, Object... values) {
+		if (v == null || v.getSeatHandler() == null) {
 			return;
 		}
 		Player captain = v.getSeatHandler().captainPlayer();
 		if (captain != null) {
-			captain.sendMessage("§e" + message);
+			Texts.send(captain, key, values);
 		}
 	}
 
@@ -572,7 +569,7 @@ public class TrainHandler {
 		TrackSpline spline = boundSpline();
 		TrackRegistry registry = VehicleFramework.getTrackRegistry();
 		if (spline == null || registry == null || !onRecordedCircuit(registry, spline)) {
-			finishRecordingCappedOrUnbound("Recording stopped: locomotive left the route");
+			finishRecordingCappedOrUnbound("Recording stopped: locomotive left the route", "tape.left-route");
 			return;
 		}
 		boolean onOrigin = recordingTape.matchesSpline(spline.getId());
@@ -599,13 +596,13 @@ public class TrainHandler {
 		int hold = recordingTape.last().holdTicks;
 		RecorderLog.sample(v, result, throttle, hold);
 		if (result == ThrottleTape.AppendResult.CAPPED) {
-			finishRecordingCappedOrUnbound("Recording stopped: tape is full");
+			finishRecordingCappedOrUnbound("Recording stopped: tape is full", "tape.full");
 			return;
 		}
 		if (TrackLap.complete(recordTraveled, recordLength)
 				|| TrackLap.backAtStart(recordDistance, Cache.trainRouteMinDistance, fromStart,
 						Cache.trainRouteFinishDistance, travelSign, recordStartSign, throttle)) {
-			finishRecordingCappedOrUnbound("Recording complete");
+			finishRecordingCappedOrUnbound("Recording complete", "tape.complete");
 		}
 	}
 
@@ -634,8 +631,8 @@ public class TrainHandler {
 		recordDistance = 0;
 	}
 
-	private void finishRecordingCappedOrUnbound(String message) {
-		RecorderLog.append("RECORD_FINISH " + message + " samples=" + recordingSampleCount()
+	private void finishRecordingCappedOrUnbound(String logged, String key) {
+		RecorderLog.append("RECORD_FINISH " + logged + " samples=" + recordingSampleCount()
 				+ " traveled=" + recordDistance + " ticks=" + (recordingTape == null ? 0 : recordingTape.totalTicks())
 				+ " " + RecorderLog.train(v));
 		Player player = recordingPlayer == null ? null : Bukkit.getPlayer(recordingPlayer);
@@ -646,7 +643,7 @@ public class TrainHandler {
 			} else if (recordingTape != null && !recordingTape.isEmpty()) {
 				installedTape = recordingTape;
 			}
-			player.sendMessage("§e" + message);
+			Texts.send(player, key);
 		} else if (recordingTape != null && !recordingTape.isEmpty()) {
 			installedTape = recordingTape;
 		}
@@ -1683,11 +1680,11 @@ public class TrainHandler {
 			return;
 		}
 		TrainBlockCollision.Obstruction first = found.get(0);
-		String message = "Blocked at " + first.x() + ", " + first.y() + ", " + first.z()
-				+ (found.size() > 1 ? " and " + (found.size() - 1) + " more" : "");
+		Message message = Texts.get(found.size() == 1 ? "train.blocked" : "train.blocked-more",
+				"x", first.x(), "y", first.y(), "z", first.z(), "count", found.size() - 1);
 		for (Player rider : riders) {
 			TrainSpaceHighlight.show(rider, found);
-			rider.sendActionBar(Component.text(message, NamedTextColor.RED));
+			message.send(rider);
 		}
 	}
 

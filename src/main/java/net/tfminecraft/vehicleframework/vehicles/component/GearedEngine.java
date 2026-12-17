@@ -30,6 +30,7 @@ import net.tfminecraft.vehicleframework.vehicles.component.fuel.FuelTank;
 import net.tfminecraft.vehicleframework.vehicles.component.gear.Gear;
 import net.tfminecraft.vehicleframework.vehicles.component.propulsion.Throttle;
 import net.tfminecraft.vehicleframework.vehicles.util.AccessPanel;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class GearedEngine extends VehicleComponent{
 	
@@ -334,11 +335,11 @@ public class GearedEngine extends VehicleComponent{
 		currentGear = defaultGear;
 		cooldown.put(p, System.currentTimeMillis()+1000);
 		if(tank.getCurrent() == 0 && tank.useFuel()) {
-			p.sendMessage("§e["+alias+"] §cNo fuel!");
+			Texts.send(p, "engine.no-fuel", "engine", Texts.name(alias));
 			return;
 		}
 		starting = true;
-		p.sendMessage("§e["+alias+"] starting...");
+		Texts.send(p, "engine.starting", "engine", Texts.name(alias));
 		if(rollStartChance() > healthData.getHealthPercentage()) {
 			if(!v.hasEffect(CustomAction.ENGINE_START_FAIL)) defaultFail(p);
 			else {
@@ -370,14 +371,14 @@ public class GearedEngine extends VehicleComponent{
 		}
 	}
 	private void defaultStart(Player p) {
-		p.sendMessage("§e["+alias+"] §astarted!");
+		Texts.send(p, "engine.started", "engine", Texts.name(alias));
 		started = true;
 		starting = false;
 		getGear().getThrottle().increase();
 		v.animate(Animation.ENGINE_ACTIVE);
 	}
 	private void defaultFail(Player p) {
-		p.sendMessage("§e["+alias+"] §cfailed!");
+		Texts.send(p, "engine.failed", "engine", Texts.name(alias));
 		starting = false;
 	}
 	public void stop() {

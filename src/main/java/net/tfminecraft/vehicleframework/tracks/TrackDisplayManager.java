@@ -42,6 +42,7 @@ import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.bones.ConvertedAngle;
 import net.tfminecraft.vehicleframework.cache.Cache;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackDisplayManager implements Listener {
 	public static final String KEY_ID = "track_id";
@@ -145,12 +146,12 @@ public final class TrackDisplayManager implements Listener {
 		}
 		int pending = resyncQueue.size();
 		if (pending == 0) {
-			sender.sendMessage("§aTrack displays already match config (no loaded chunks).");
+			Texts.send(sender, "staff.track.resync-none");
 			resyncNotify = null;
 			return;
 		}
 		resyncNotify = sender;
-		sender.sendMessage("§aResyncing track displays in " + pending + " loaded chunks.");
+		Texts.send(sender, "staff.track.resync", "count", pending);
 	}
 
 	public void spawnSpline(TrackSpline spline) {
@@ -859,7 +860,7 @@ public final class TrackDisplayManager implements Listener {
 			resyncRailsInChunk(world.getChunkAt(ref.x, ref.z));
 		}
 		if (resyncQueue.isEmpty() && resyncNotify != null) {
-			resyncNotify.sendMessage("§aTrack display resync finished.");
+			Texts.send(resyncNotify, "staff.track.resynced");
 			resyncNotify = null;
 		}
 	}

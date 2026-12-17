@@ -28,6 +28,7 @@ import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
 import net.tfminecraft.vehicleframework.weapons.ammunition.Ammunition;
 import net.tfminecraft.vehicleframework.weapons.shooter.ProjectileShooter;
 import net.tfminecraft.vehicleframework.weapons.WeaponPerformance;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class AmmunitionHandler {
 	private ProjectileShooter projectileShooter = new ProjectileShooter();
@@ -169,10 +170,9 @@ public class AmmunitionHandler {
         }
 	}
 	
-	@SuppressWarnings("deprecation")
 	private void reload(Player p, Ammunition a) {
-		p.sendTitle("", "§aReloaded!", 0, 10, 4);
-		p.sendMessage("§aLoaded ammunition: §e"+Text.capitalize(new String(a.getId()).replace("_", " ")));
+		Texts.title(p, null, Texts.part("weapon.reloaded"), 0, 10, 4);
+		Texts.send(p, "weapon.loaded", "ammo", Text.capitalize(new String(a.getId()).replace("_", " ")));
 		ammo = a;
 		count = a.getData().getRounds()*exitBones.size();
 		playSound(exitBones.get(0), SoundArg.RELOAD);
@@ -185,8 +185,6 @@ public class AmmunitionHandler {
 		playSound(exitBones.get(0), SoundArg.RELOAD_START);
 		w.getAnimationHandler().animate(Animation.RELOAD);
 		new BukkitRunnable() {
-	        // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	        @SuppressWarnings("deprecation")
 	        @Override
 	        public void run() {
 	        	if(reloadTime == 0) {
@@ -195,7 +193,7 @@ public class AmmunitionHandler {
 	        		cancel();
 	        		return;
 	        	}
-	        	p.sendTitle("", "§aReloading: §e"+reloadTime+"s", 0, 25, 0);
+	        	Texts.title(p, null, Texts.part("weapon.reloading", "seconds", reloadTime), 0, 25, 0);
 	        	reloadTime--;
 	        }
 	    }.runTaskTimer(VehicleFramework.plugin, 0L, 20L);
@@ -210,24 +208,25 @@ public class AmmunitionHandler {
 		if(AmmunitionLoader.getByInput(input) == null) return;
 		Ammunition a = AmmunitionLoader.getByInput(input);
 		if(!reloadStates.contains(v.getCurrentState().getType())) {
-			if(message) p.sendMessage("§cCannot reload in the "+v.getCurrentState().getType().toString().toLowerCase(java.util.Locale.ROOT).replace("_", " ")+ " state");
+			if(message) Texts.send(p, "weapon.reload-state",
+					"state", v.getCurrentState().getType().toString().toLowerCase(java.util.Locale.ROOT).replace("_", " "));
 			return;
 		}
 		if(hasAmmo()) {
-			if(message) p.sendMessage("§eWeapon already loaded");
+			if(message) Texts.send(p, "weapon.already-loaded");
 			return;
 		}
 		if(!acceptedAmmunition.contains(a.getId())) {
-			p.sendMessage("§eCannot use "+a.getName()+" for this weapon");
+			Texts.send(p, "weapon.wrong-ammo", "ammo", Texts.name(a.getName()));
 			return;
 		}
 		int count = getAmmoAmount();
 		if(i.getAmount() < count) {
-			p.sendMessage("§eYou need "+count+" of that ammunition to reload this weapon");
+			Texts.send(p, "weapon.need-ammo", "count", count);
 			return;
 		}
 		if(reloadTime != -1) {
-			if(message) p.sendMessage("§eAlready reloading");
+			if(message) Texts.send(p, "weapon.already-reloading");
 			return;
 		}
 		i.setAmount(i.getAmount()-count);
@@ -272,7 +271,7 @@ public class AmmunitionHandler {
 	public void shoot(Player p, List<Player> nearby) {
 		if (exitBones.isEmpty()) return;
 		if(!hasAmmo()) {
-			p.sendMessage("§cNo ammo");
+			Texts.send(p, "weapon.no-ammo");
 			return;
 		}
 		if(activeCooldown > System.currentTimeMillis()) {

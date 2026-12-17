@@ -8,6 +8,7 @@ import org.bukkit.entity.Player;
 
 import net.tfminecraft.tlibs.character.CharacterInfo;
 import net.tfminecraft.vehicleframework.api.VehicleOwners;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 /** Names shown to players. Characters show their real name; staff also see the account. */
 public final class OwnerNames {
@@ -23,19 +24,19 @@ public final class OwnerNames {
 	/** An owner value as text, such as "Kira" or, for staff, "Kira (Steve)". */
 	public static String owner(String owner, boolean staff) {
 		if (VehicleOwners.isServer(owner)) {
-			return "Server";
+			return Texts.word("ownership.owner.server");
 		}
 		if (VehicleOwners.isUnowned(owner)) {
-			return "nobody";
+			return Texts.word("ownership.owner.nobody");
 		}
 		if (owner.equalsIgnoreCase(VehicleOwners.NO_CHARACTER)) {
-			return "no leader";
+			return Texts.word("ownership.owner.no-leader");
 		}
 		Optional<UUID> characterId = VehicleOwners.characterId(owner);
 		if (characterId.isPresent()) {
 			Optional<CharacterInfo> info = CharacterLookup.info(characterId.get());
 			if (info.isEmpty()) {
-				return "an unknown character";
+				return Texts.word("ownership.owner.unknown");
 			}
 			String name = info.get().name();
 			return staff ? name + " (" + account(info.get().ref().ownerId()) + ")" : name;

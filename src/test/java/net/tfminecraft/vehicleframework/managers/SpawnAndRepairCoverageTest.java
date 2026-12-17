@@ -38,6 +38,7 @@ import net.tfminecraft.vehicleframework.vehicles.component.VehicleComponent;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.vehicles.util.Fire;
 import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class SpawnAndRepairCoverageTest {
     @BeforeAll static void bootstrapRegistries() { net.tfminecraft.vehicleframework.test.RegistryFixture.initialize(); }
@@ -78,7 +79,7 @@ class SpawnAndRepairCoverageTest {
         previousRepairItem = Cache.repairItem; Cache.repairItem = "custom.repair";
         previousDespawnDistance = Cache.despawnDistance; Cache.despawnDistance = 4096;
         when(player.getWorld()).thenReturn(world); when(player.getLocation()).thenReturn(new Location(world, 0, 64, 0));
-        when(player.getOpenInventory().getTitle()).thenReturn("§7Repair Vehicle");
+        when(player.getOpenInventory().getTopInventory().getHolder()).thenReturn(new net.tfminecraft.vehicleframework.managers.inventory.VFInventoryHolder("cart", net.tfminecraft.vehicleframework.enums.VFGUI.REPAIR));
         when(api.getChecker().checkItemWithPath(any(), eq(Cache.repairItem))).thenReturn(true);
         when(vehicle.getCurrentState().getType()).thenReturn(State.GROUND); when(vehicle.getSeat(any(Entity.class))).thenReturn(null);
         when(manager.get("vehicle-id")).thenReturn(vehicle);
@@ -97,7 +98,7 @@ class SpawnAndRepairCoverageTest {
     @Test void componentRepairTracksItsVehicleSoClosingTheMenuCancelsIt() {
         VehicleComponent hull = component(Component.HULL); startComponent(player, hull);
         assertSame(vehicle, repairs.getRepairTarget(player));
-        when(player.getOpenInventory().getTitle()).thenReturn("Closed"); repairs.tick();
+        when(player.getOpenInventory().getTopInventory().getHolder()).thenReturn(null); repairs.tick();
         assertFalse(repairs.isBeingRepaired(hull)); assertFalse(hull.getHealthData().isUnderRepair());
         assertNull(repairs.getRepairTarget(player));
     }
@@ -121,7 +122,7 @@ class SpawnAndRepairCoverageTest {
         VehicleComponent hull = component(Component.HULL), pump = component(Component.PUMP); startComponent(player, hull);
         repairs.repairComponent(player, tagged("vf_component_type", "pump"), key("vf_component_type"), vehicle);
         assertFalse(pump.getHealthData().isUnderRepair()); assertTrue(repairs.isBeingRepaired(hull));
-        verify(player).sendMessage("§cYou are already repairing something");
+        Said.times(1, player, "You are already repairing something");
     }
 
     @Test void cancellingTwoClosedRepairMenusDoesNotModifyALiveMapIterator() {
@@ -129,14 +130,14 @@ class SpawnAndRepairCoverageTest {
         when(second.getLocation()).thenReturn(new Location(world, 1, 64, 0));
         ActiveWeapon firstGun = weapon("first"), secondGun = weapon("second");
         startWeapon(player, firstGun); startWeapon(second, secondGun);
-        when(player.getOpenInventory().getTitle()).thenReturn("Closed"); when(second.getOpenInventory().getTitle()).thenReturn("Closed");
+        when(player.getOpenInventory().getTopInventory().getHolder()).thenReturn(null); when(second.getOpenInventory().getTopInventory().getHolder()).thenReturn(null);
         assertDoesNotThrow(repairs::tick);
         assertFalse(repairs.isBeingRepaired(firstGun)); assertFalse(repairs.isBeingRepaired(secondGun));
     }
 
     @Test void reversingVehiclesMustStopBeforeAnOutsidePlayerCanRepair() {
         when(vehicle.getAccessPanel().getSpeed()).thenReturn(-.3); repairs.repair(player, vehicle);
-        verify(player).sendMessage("§cCannot repair while moving"); verifyNoInteractions(inventoryManagers.constructed().get(0));
+        Said.times(1, player, "Cannot repair while moving"); verifyNoInteractions(inventoryManagers.constructed().get(0));
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
@@ -157,11 +158,11 @@ class SpawnAndRepairCoverageTest {
         repairs.repair(player, vehicle); assertNull(repairs.getTool(player));
         when(api.getChecker().checkItemWithPath(any(), eq(Cache.repairItem))).thenReturn(true);
         when(vehicle.getCurrentState().getType()).thenReturn(State.FLYING); repairs.repair(player, vehicle);
-        verify(player).sendMessage("§cCannot repair while flying");
+        Said.times(1, player, "Cannot repair while flying");
         when(vehicle.getCurrentState().getType()).thenReturn(State.GROUND); when(vehicle.getAccessPanel().getSpeed()).thenReturn(.3);
-        repairs.repair(player, vehicle); verify(player).sendMessage("§cCannot repair while moving");
+        repairs.repair(player, vehicle); Said.times(1, player, "Cannot repair while moving");
         when(vehicle.getSeat(player)).thenReturn(new Seat(SeatType.PASSENGER, "seat")); repairs.repair(player, vehicle);
-        verify(player).sendMessage("§cYou are not in a mechanic seat");
+        Said.times(1, player, "You are not in a mechanic seat");
         when(vehicle.getSeat(player)).thenReturn(new Seat(SeatType.MECHANIC, "mechanic")); repairs.repair(player, vehicle);
         assertEquals("repair", repairs.getTool(player)); verify(inventoryManagers.constructed().get(0)).repairWindow(null, player, vehicle, true, "repair");
     }
@@ -174,7 +175,7 @@ class SpawnAndRepairCoverageTest {
         HealthData health = weapon ? gun.getHealthData() : hull.getHealthData(); for (int tick = 0; tick < 20; tick++) health.tick();
         delayed.get(0).run(); assertFalse(weapon ? repairs.isBeingRepaired(gun) : repairs.isBeingRepaired(hull));
         assertNull(repairs.getRepairTarget(player)); assertTrue(health.getDamage() >= 6 && health.getDamage() <= 13);
-        verify(vehicle).updateBoard(); verify(player).sendMessage("§aRepaired §e" + (weapon ? "Cannon gun" : "Hull"));
+        verify(vehicle).updateBoard(); Said.times(1, player, "Repaired " + (weapon ? "Cannon gun" : "Hull"));
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
@@ -183,7 +184,7 @@ class SpawnAndRepairCoverageTest {
         if (weapon) startWeapon(player, gun); else startComponent(player, hull);
         repairs.stop(player); delayed.get(0).run();
         assertNull(repairs.getTool(player)); assertFalse(weapon ? repairs.isBeingRepaired(gun) : repairs.isBeingRepaired(hull));
-        verify(player).sendMessage("§cRepairing cancelled"); verify(vehicle, never()).updateBoard();
+        Said.times(1, player, "Repairing cancelled"); verify(vehicle, never()).updateBoard();
     }
 
     @Test void repairMenusDispatchToolsComponentsAndWeaponsAndIgnoreUnrelatedClicks() {
@@ -225,11 +226,11 @@ class SpawnAndRepairCoverageTest {
     @Test void alreadyActiveTargetsAndPlayersCannotStartCompetingRepairs() {
         VehicleComponent hull = component(Component.HULL); ActiveWeapon gun = weapon("gun"); startComponent(player, hull);
         repairs.repairComponent(player, tagged("vf_component_type", "hull"), key("vf_component_type"), vehicle);
-        verify(player).sendMessage("§cComponent is already under repair");
+        Said.times(1, player, "Component is already under repair");
         repairs.repairWeapon(player, tagged("vf_weapon_repair_type", "gun"), key("vf_weapon_repair_type"), vehicle);
-        verify(player).sendMessage("§cYou are already repairing something"); repairs.stop(player); startWeapon(player, gun);
+        Said.times(1, player, "You are already repairing something"); repairs.stop(player); startWeapon(player, gun);
         repairs.repairWeapon(player, tagged("vf_weapon_repair_type", "gun"), key("vf_weapon_repair_type"), vehicle);
-        verify(player).sendMessage("§cWeapon is already under repair");
+        Said.times(1, player, "Weapon is already under repair");
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})

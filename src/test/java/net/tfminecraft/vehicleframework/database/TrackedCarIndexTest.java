@@ -96,13 +96,13 @@ class TrackedCarIndexTest {
 		} finally {
 			repository.close();
 		}
-		// When the indexes cannot be rebuilt either, both failures are kept with the original.
+		// When the rollback and both index rebuilds fail too, every failure is kept with the original.
 		VehicleRepository closing = VehicleRepository.open(tempDir.resolve("closing.db").toFile());
 		RuntimeException failure = assertThrows(RuntimeException.class, () -> closing.runInTransaction(() -> {
 			closing.close();
 			throw new IllegalStateException("rollback");
 		}));
-		assertEquals(2, failure.getSuppressed().length);
+		assertEquals(3, failure.getSuppressed().length);
 	}
 
 	@Test

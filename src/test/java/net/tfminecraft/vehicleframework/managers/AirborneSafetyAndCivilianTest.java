@@ -31,9 +31,11 @@ import com.ticxo.modelengine.api.ModelEngineAPI;
 import com.ticxo.modelengine.api.generator.blueprint.ModelBlueprint;
 
 import net.kyori.adventure.text.Component;
+import net.tfminecraft.tlibs.feedback.Channel;
 import net.tfminecraft.vehicleframework.enums.State;
 import net.tfminecraft.vehicleframework.enums.VFGUI;
 import net.tfminecraft.vehicleframework.managers.inventory.VFInventoryHolder;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.Vehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.Balloon;
@@ -144,21 +146,23 @@ class AirborneSafetyAndCivilianTest {
 
         // First click warns and blocks dismount
         assertFalse(manager.confirmAirborneDismount(player, airborne, 1000L));
-        verify(player, times(1)).sendActionBar(any(Component.class));
+        Said.times(1, player, "Click Dismount again within 2s to dismount.");
+
+        assertEquals(Set.of(Channel.ACTION_BAR, Channel.CHAT), Said.messages(player).getFirst().channels());
 
         // Second click after 2s window expires warns again and blocks
         assertFalse(manager.confirmAirborneDismount(player, airborne, 3001L));
-        verify(player, times(2)).sendActionBar(any(Component.class));
+        Said.times(2, player, "Click Dismount again within 2s to dismount.");
 
         // Second click within 2s confirms dismount
         assertTrue(manager.confirmAirborneDismount(player, airborne, 5000L));
-        verify(player, times(2)).sendActionBar(any(Component.class));
+        Said.times(2, player, "Click Dismount again within 2s to dismount.");
 
         // Grounded vehicle dismounts immediately without warning
         ActiveVehicle grounded = mock(ActiveVehicle.class);
         when(grounded.isAirborne()).thenReturn(false);
         assertTrue(manager.confirmAirborneDismount(player, grounded, 6000L));
-        verify(player, times(2)).sendActionBar(any(Component.class));
+        Said.times(2, player, "Click Dismount again within 2s to dismount.");
     }
 
     @Test
@@ -196,10 +200,10 @@ class AirborneSafetyAndCivilianTest {
         when(click.getAction()).thenReturn(InventoryAction.PICKUP_ALL);
         when(click.getSlotType()).thenReturn(InventoryType.SlotType.CONTAINER);
 
-        // First click: blocked, action-bar warning sent
+        // First click: blocked, warning sent
         manager.seatSelect(click);
         verify(vehicle, never()).dismountPassenger(player, false);
-        verify(player, times(1)).sendActionBar(any(Component.class));
+        Said.times(1, player, "Click Dismount again within 2s to dismount.");
 
         // Immediate second click: dismounts
         manager.seatSelect(click);

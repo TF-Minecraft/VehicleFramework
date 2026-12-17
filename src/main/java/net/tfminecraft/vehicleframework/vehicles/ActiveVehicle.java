@@ -79,6 +79,7 @@ import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.vehicles.state.VehicleState;
 import net.tfminecraft.vehicleframework.vehicles.util.AccessPanel;
 import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class ActiveVehicle {
 	protected long spawnTime;
@@ -803,7 +804,7 @@ public class ActiveVehicle {
 		if(tank == null) return;
 		if(!tank.hasInput()) return;
 		if(!tank.getInput().getId().equalsIgnoreCase(fuel.getId())) {
-			p.sendMessage("§cThis vehicle only accepts "+tank.getInput().getName()+" §cas fuel");
+			Texts.send(p, "fuel.wrong", "fuel", Texts.name(tank.getInput().getName()));
 			return;
 		}
 		tank.refuel(p, this, fuel.getAmount());

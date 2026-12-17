@@ -39,6 +39,8 @@ import net.tfminecraft.vehicleframework.managers.inventory.VFInventoryHolder;
 import net.tfminecraft.vehicleframework.managers.spawner.VehicleSpawner;
 import net.tfminecraft.vehicleframework.tracks.*;
 import net.tfminecraft.vehicleframework.util.Damager;
+import net.tfminecraft.vehicleframework.util.Said;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.*;
 import net.tfminecraft.vehicleframework.vehicles.Vehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.Harness;
@@ -373,15 +375,15 @@ class VehicleManagerCoverageTest {
         gun.getOwnerData().setTicketsEnabled(true);
         tickets.when(() -> VehicleTicketItems.inventoryHas(any(), any())).thenReturn(true);
         manager.towSelect(player, gun);
-        verify(player).sendMessage(VehicleManager.NOT_ALLOWED_TOW); assertTrue(map("tow").isEmpty());
+        Said.times(1, player, Texts.word(VehicleManager.NOT_ALLOWED_TOW)); assertTrue(map("tow").isEmpty());
         gun.getOwnerData().addToWhiteList("player_Ryan"); manager.towSelect(player, gun);
         assertSame(gun, map("tow").get(player));
         cart.getOwnerData().setWhiteListed(true); cart.getOwnerData().setOwner("player_Other");
-        manager.towAttach(player, cart); verify(player).sendMessage(VehicleManager.NOT_ALLOWED_TOWING);
+        manager.towAttach(player, cart); Said.times(1, player, Texts.word(VehicleManager.NOT_ALLOWED_TOWING));
         // Access to the selected vehicle gone since it was selected: the selection is dropped.
         cart.getOwnerData().setOwner("player_Ryan"); gun.getOwnerData().removeFromWhiteList("player_Ryan");
         manager.towAttach(player, cart);
-        verify(player, times(2)).sendMessage(VehicleManager.NOT_ALLOWED_TOW); assertTrue(map("tow").isEmpty());
+        Said.times(2, player, Texts.word(VehicleManager.NOT_ALLOWED_TOW)); assertTrue(map("tow").isEmpty());
         verify(cart.getTowHandler(), never()).attach(any());
     }
 
@@ -397,7 +399,7 @@ class VehicleManagerCoverageTest {
         when(v.getTowHandler().getTowPoint().getMountedVehicle()).thenReturn(null);
         if (outcome.equals("train-attach")) manager.towSelect(player, selected);
         manager.vehicleInteract(interact(player, v.getEntity()));
-        verify(player).sendMessage(outcome.equals("detach") ? VehicleManager.NOT_ALLOWED_UNHITCH : VehicleManager.NOT_ALLOWED_TOWING);
+        Said.times(1, player, Texts.word(outcome.equals("detach") ? VehicleManager.NOT_ALLOWED_UNHITCH : VehicleManager.NOT_ALLOWED_TOWING));
         verify(selected.getTrainHandler(), never()).attach(any(), any());
         verify(v.getTowHandler(), never()).unattach();
     }
@@ -413,7 +415,7 @@ class VehicleManagerCoverageTest {
         when(cart.getTowHandler().getTowPoint().getMountedVehicle()).thenReturn(gun);
         manager.vehicleInteract(interact(player, cart.getEntity()));
         verify(cart.getTowHandler()).unattach();
-        verify(player, never()).sendMessage(VehicleManager.NOT_ALLOWED_UNHITCH);
+        Said.times(0, player, Texts.word(VehicleManager.NOT_ALLOWED_UNHITCH));
     }
 
     @Test
@@ -425,7 +427,7 @@ class VehicleManagerCoverageTest {
         manager.towSelect(player, selected);
         selected.getOwnerData().setOwner("player_Other");
         manager.vehicleInteract(interact(player, car.getEntity()));
-        verify(player).sendMessage(VehicleManager.NOT_ALLOWED_TOW); assertTrue(map("tow").isEmpty());
+        Said.times(1, player, Texts.word(VehicleManager.NOT_ALLOWED_TOW)); assertTrue(map("tow").isEmpty());
         verify(selected.getBehaviourHandler().getTrainHandler(), never()).attach(any(), any());
     }
 
@@ -607,7 +609,7 @@ class VehicleManagerCoverageTest {
         v.getOwnerData().setWhiteListed(true); v.getOwnerData().setOwner("player_Other");
         manager.seatInteract(player, v); verify(inventories.constructed().getFirst(), never()).seatSelection(any(), any(), any(), anyBoolean());
         v.getOwnerData().setTicketsEnabled(true); manager.seatInteract(player, v);
-        verify(player).sendMessage("§cYou need a ticket to board this vehicle.");
+        Said.times(1, player, "You need a ticket to board this vehicle.");
         tickets.when(() -> VehicleTicketItems.inventoryHas(player, v.getOwnerData().getTicketId())).thenReturn(true);
         manager.seatInteract(player, v); verify(inventories.constructed().getFirst()).seatSelection(null, player, v, true);
         Seat seat = mock(Seat.class); when(seat.getType()).thenReturn(SeatType.PASSENGER); when(seat.getBone()).thenReturn("passenger");
@@ -627,13 +629,13 @@ class VehicleManagerCoverageTest {
         when(v.getSeatHandler().getSeat("passenger")).thenReturn(passenger);
         when(v.addPassenger(eq(player), any(Seat.class))).thenReturn(MountResult.MOUNTED);
         manager.mount(player, "passenger", v);
-        verify(player).sendMessage(VehicleManager.NOT_ALLOWED_ABOARD);
+        Said.times(1, player, Texts.word(VehicleManager.NOT_ALLOWED_ABOARD));
         v.getOwnerData().setTicketsEnabled(true);
         manager.mount(player, "passenger", v);
-        verify(player).sendMessage(VehicleManager.TICKET_NEEDED);
+        Said.times(1, player, Texts.word(VehicleManager.TICKET_NEEDED));
         tickets.when(() -> VehicleTicketItems.inventoryHas(player, v.getOwnerData().getTicketId())).thenReturn(true);
         manager.mount(player, "captain", v);
-        verify(player).sendMessage(VehicleManager.TICKET_PASSENGER_ONLY);
+        Said.times(1, player, Texts.word(VehicleManager.TICKET_PASSENGER_ONLY));
         verify(v, never()).addPassenger(player, captain);
         manager.mount(player, "passenger", v);
         verify(v).addPassenger(player, passenger);
@@ -647,7 +649,7 @@ class VehicleManagerCoverageTest {
         Player player = player("Ryan"); when(player.hasPermission("vf.admin")).thenReturn(true);
         ActiveVehicle v = vehicle("v"); register(v); v.getOwnerData().setOwner("player_Other");
         when(persistence().saveLive(v)).thenReturn(true);
-        manager.startTakeover(player, "Bren"); verify(player).sendMessage(OwnershipManager.NAMES_MODE_TAKEOVER);
+        manager.startTakeover(player, "Bren"); Said.times(1, player, Texts.word("staff.takeover.names-mode"));
         manager.startTakeover(player);
         PlayerInteractEntityEvent event = interact(player, v.getEntity());
         manager.vehicleInteract(event);
@@ -717,7 +719,7 @@ class VehicleManagerCoverageTest {
         v.getOwnerData().setOwner("player_Ryan"); manager.seatInteract(player, v); clearInvocations(player);
         InventoryClickEvent event = click(player, v, VFGUI.SEAT_SELECTION, 24, item(Material.COAL, null));
         manager.seatSelect(event);
-        verify(event).setCancelled(true); verify(player, never()).sendMessage(anyString()); verify(player, never()).closeInventory();
+        verify(event).setCancelled(true); Said.total(0, player); verify(player, never()).closeInventory();
         verify(v, never()).addPassenger(any(), any()); verify(v, never()).dismountPassenger(any(), anyBoolean());
         verify(ownership.constructed().getFirst(), never()).ownershipGui(any(), any(), any(), anyBoolean());
     }
@@ -727,22 +729,22 @@ class VehicleManagerCoverageTest {
         ActiveVehicle v = vehicle("v"); Player player = player("Ryan"); manager.skinInteract(player, v);
         when(v.getSkinHandler().getCurrentSkin().getId()).thenReturn("red");
         InventoryClickEvent event = click(player, v, VFGUI.SKIN_SELECTION, 0, item(Material.YELLOW_CONCRETE, "red"));
-        manager.skinSelect(event); verify(player).sendMessage("§cAlready using this skin");
+        manager.skinSelect(event); Said.times(1, player, "Already using this skin");
         // Icon menus show every skin as the same item, so the current skin is found by its id.
         doReturn(item(Material.COAL, "RED")).when(event).getCurrentItem();
-        manager.skinSelect(event); verify(player, times(2)).sendMessage("§cAlready using this skin");
+        manager.skinSelect(event); Said.times(2, player, "Already using this skin");
         doReturn(item(Material.COAL, null)).when(event).getCurrentItem();
-        manager.skinSelect(event); verify(player).sendMessage("§cThat skin is not available.");
+        manager.skinSelect(event); Said.times(1, player, "That skin is not available.");
         doReturn(item(Material.GREEN_CONCRETE, "blue")).when(event).getCurrentItem();
         net.tfminecraft.vehicleframework.vehicles.handlers.skins.VehicleSkin blue = mock(net.tfminecraft.vehicleframework.vehicles.handlers.skins.VehicleSkin.class);
         when(v.getSkinHandler().getSkins()).thenReturn(new HashMap<>(Map.of("blue", blue)));
         try (MockedStatic<SkinHandler> skins = mockStatic(SkinHandler.class)) {
-            manager.skinSelect(event); verify(player, times(2)).sendMessage("§cThat skin is not available.");
+            manager.skinSelect(event); Said.times(2, player, "That skin is not available.");
             skins.when(() -> SkinHandler.isModelAvailable(any(net.tfminecraft.vehicleframework.vehicles.handlers.skins.VehicleSkin.class))).thenReturn(true);
             // Someone else's website skin: painting rights alone are not enough.
-            manager.skinSelect(event); verify(player).sendMessage(VehicleManager.NOT_YOUR_SKIN); verify(v, never()).changeSkin(anyString());
+            manager.skinSelect(event); Said.times(1, player, Texts.word(VehicleManager.NOT_YOUR_SKIN)); verify(v, never()).changeSkin(anyString());
             when(blue.mayUse(player)).thenReturn(true);
-            manager.skinSelect(event); verify(player).sendMessage("§cCould not change skin.");
+            manager.skinSelect(event); Said.times(1, player, "Could not change skin.");
             when(v.changeSkin("blue")).thenReturn(true); manager.skinSelect(event);
             verify(inventories.constructed().getFirst()).skinSelection(player.getOpenInventory().getTopInventory(), player, v, false);
         }
@@ -755,14 +757,14 @@ class VehicleManagerCoverageTest {
         v.getOwnerData().setTicketsEnabled(true);
         tickets.when(() -> VehicleTicketItems.inventoryHas(any(), any())).thenReturn(true);
         manager.skinInteract(player, v);
-        verify(player).sendMessage(VehicleManager.NOT_ALLOWED_PAINT);
+        Said.times(1, player, Texts.word(VehicleManager.NOT_ALLOWED_PAINT));
         verify(inventories.constructed().getFirst(), never()).skinSelection(any(), any(), any(), anyBoolean());
         v.getOwnerData().addToWhiteList("player_Ryan"); manager.skinInteract(player, v);
         verify(inventories.constructed().getFirst()).skinSelection(null, player, v, true);
         // Access gone since the menu opened: the click changes nothing.
         v.getOwnerData().removeFromWhiteList("player_Ryan");
         manager.skinSelect(click(player, v, VFGUI.SKIN_SELECTION, 0, item(Material.GREEN_CONCRETE, "blue")));
-        verify(player, times(2)).sendMessage(VehicleManager.NOT_ALLOWED_PAINT);
+        Said.times(2, player, Texts.word(VehicleManager.NOT_ALLOWED_PAINT));
         verify(v, never()).changeSkin(anyString());
         // With the whitelist off anyone may paint, as anyone may board.
         v.getOwnerData().setWhiteListed(false); manager.skinInteract(player, v);
@@ -939,7 +941,7 @@ class VehicleManagerCoverageTest {
         assertEquals(1, scheduled.size()); scheduled.removeFirst().run();
         if (outcome.equals("server-denied")) {
             verify(fresh, never()).addPassenger(any(), any());
-            verify(player).sendMessage("§cThis is a server vehicle.");
+            Said.times(1, player, "This is a server vehicle.");
         } else if (Set.of("player", "animal", "rejected-animal").contains(outcome)) {
             verify(fresh).addPassenger(rider, seat);
             assertSame(fresh, manager.get(fresh.getEntity()));
@@ -1023,12 +1025,12 @@ class VehicleManagerCoverageTest {
         if (Set.of("attach", "train-attach", "cannot-tow").contains(outcome)) manager.towSelect(player, selected);
         manager.vehicleInteract(interact(player, v.getEntity()));
         switch (outcome) {
-            case "select", "attachable-train" -> verify(player).sendMessage(contains("Selected Cart v"));
+            case "select", "attachable-train" -> Said.times(1, player, "Selected Cart v");
             case "attach" -> verify(v.getTowHandler()).attach(selected);
             case "train-attach" -> verify(selected.getTrainHandler()).attach(player, v);
-            case "cannot-tow" -> verify(player).sendMessage("§cThis vehicle cannot tow anything");
+            case "cannot-tow" -> Said.times(1, player, "This vehicle cannot tow anything");
             case "detach" -> verify(v.getTowHandler()).unattach();
-            case "not-towable" -> verify(player).sendMessage("§cThis vehicle cannot be towed");
+            case "not-towable" -> Said.times(1, player, "This vehicle cannot be towed");
         }
     }
 
@@ -1055,18 +1057,18 @@ class VehicleManagerCoverageTest {
         Seat seat = mock(Seat.class); when(seat.getType()).thenReturn(SeatType.PASSENGER); when(seat.getEntity()).thenReturn(player);
         when(v.getSeat("seat")).thenReturn(seat); when(v.getSeatHandler().getSeat("seat")).thenReturn(seat);
         InventoryClickEvent event = click(player, v, VFGUI.SEAT_SELECTION, 0, item(Material.YELLOW_CONCRETE, "seat"));
-        v.getOwnerData().setOwner("player_Ryan"); manager.seatSelect(event); verify(player).sendMessage("§cYou cannot eject yourself");
-        v.getOwnerData().setOwner("player_Other"); manager.seatSelect(event); verify(player).sendMessage("§cSeat is occupied");
+        v.getOwnerData().setOwner("player_Ryan"); manager.seatSelect(event); Said.times(1, player, "You cannot eject yourself");
+        v.getOwnerData().setOwner("player_Other"); manager.seatSelect(event); Said.times(1, player, "Seat is occupied");
         v.getOwnerData().setTicketsEnabled(true); ItemStack green = item(Material.GREEN_CONCRETE, "seat"); when(event.getCurrentItem()).thenReturn(green);
-        manager.seatSelect(event); manager.mount(player, "seat", v); verify(player, times(2)).sendMessage("§cYou need a ticket for this vehicle.");
+        manager.seatSelect(event); manager.mount(player, "seat", v); Said.times(2, player, "You need a ticket for this vehicle.");
         v.getOwnerData().setTicketsEnabled(false);
         Map<Player, HashMap<String, Long>> cooldowns = map("ejectCooldown"); cooldowns.put(player, new HashMap<>(Map.of("v", System.currentTimeMillis() + 100000)));
         manager.seatSelect(event); manager.seatInteract(player, v); verify(v, never()).addPassenger(any(), any());
         cooldowns.get(player).put("v", 0L); when(v.addPassenger(player, seat)).thenReturn(MountResult.UNAVAILABLE);
         manager.seatSelect(event); assertTrue(cooldowns.isEmpty());
-        when(v.isDestroyed()).thenReturn(true); manager.seatSelect(event); verify(player).sendMessage("Vehicle is destroyed");
+        when(v.isDestroyed()).thenReturn(true); manager.seatSelect(event); Said.times(1, player, "The vehicle has been destroyed.");
         manager.skinInteract(player, v); InventoryClickEvent skin = click(player, v, VFGUI.SKIN_SELECTION, 0, green);
-        manager.skinSelect(skin); verify(player, times(2)).sendMessage("Vehicle is destroyed");
+        manager.skinSelect(skin); Said.times(2, player, "The vehicle has been destroyed.");
         manager.mount(null, "seat", v);
     }
 
@@ -1234,7 +1236,7 @@ class VehicleManagerCoverageTest {
         ActiveVehicle car = vehicle("car"); register(car); when(car.ticketSource()).thenReturn(v);
         Entity deck = mock(Entity.class); decks.when(() -> DeckBody.owner(deck)).thenReturn(car);
         event = interact(player, deck); manager.vehicleInteract(event); assertTrue(event.isCancelled());
-        verify(player).sendMessage("§cThis is a server vehicle.");
+        Said.times(1, player, "This is a server vehicle.");
     }
 
 }

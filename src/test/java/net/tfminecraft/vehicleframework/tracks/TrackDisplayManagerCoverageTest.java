@@ -26,6 +26,7 @@ import net.tfminecraft.tlibs.objects.api.ItemAPI;
 import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.cache.Cache;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class TrackDisplayManagerCoverageTest {
     private final List<AutoCloseable> scopes = new ArrayList<>();
@@ -465,16 +466,16 @@ class TrackDisplayManagerCoverageTest {
         CommandSender sender = mock(CommandSender.class);
         manager.startRailResync(sender);
         verify(registry).invalidateAllVisuals();
-        verify(sender).sendMessage("§aResyncing track displays in 2 loaded chunks.");
+        Said.times(1, sender, "Resyncing track displays in 2 loaded chunks.");
         assertEquals(.5, Cache.appliedTrackDisplayYOffset);
         tick.run();
         assertTrue(stale.removed);
         assertFalse(lever.removed);
         assertFalse(ordinary.removed);
-        verify(sender, never()).sendMessage("§aTrack display resync finished.");
+        Said.times(0, sender, "Track display resync finished.");
         tick.run();
         tick.run();
-        verify(sender, times(1)).sendMessage("§aTrack display resync finished.");
+        Said.times(1, sender, "Track display resync finished.");
         assertTrue(spawned.stream().anyMatch(d -> d.location.getX() == 24));
     }
 
@@ -494,10 +495,10 @@ class TrackDisplayManagerCoverageTest {
         manager.startRailResync(sender);
         bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(null);
         tick.run();
-        verify(sender, times(3)).sendMessage("§aTrack display resync finished.");
+        Said.times(3, sender, "Track display resync finished.");
         bukkit.when(Bukkit::getWorlds).thenReturn(List.of());
         manager.startRailResync(sender);
-        verify(sender).sendMessage("§aTrack displays already match config (no loaded chunks).");
+        Said.times(1, sender, "Track displays already match config (no loaded chunks).");
     }
 
     @Test
@@ -511,7 +512,7 @@ class TrackDisplayManagerCoverageTest {
         assertTrue(alive.removed);
         verify(dead.entity, never()).remove();
         tick.run();
-        verify(sender, never()).sendMessage("§aTrack display resync finished.");
+        Said.times(0, sender, "Track display resync finished.");
         assertEquals(2, spawned.size());
     }
 

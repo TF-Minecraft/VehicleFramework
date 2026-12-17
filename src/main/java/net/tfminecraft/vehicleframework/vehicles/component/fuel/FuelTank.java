@@ -12,6 +12,7 @@ import org.joml.Math;
 
 import net.tfminecraft.vehicleframework.enums.State;
 import net.tfminecraft.vehicleframework.loaders.FuelLoader;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.propulsion.Throttle;
 import net.tfminecraft.vehicleframework.vehicles.fuel.Fuel;
@@ -108,24 +109,24 @@ public class FuelTank {
 
     public void refuel(Player p, ActiveVehicle v, int amount){
         if(states.size() > 0 && !states.contains(v.getCurrentState().getType())) {
-            if(p != null) p.sendMessage("§cCannot refuel in this state ("+v.getCurrentState().getType().toString()+")");
+            if(p != null) Texts.send(p, "fuel.state", "state", v.getCurrentState().getType().toString().toLowerCase(java.util.Locale.ROOT).replace("_", " "));
             return;
         }
         if(current == capacity) {
-            if(p != null) p.sendMessage("§cFuel tank is full");
+            if(p != null) Texts.send(p, "fuel.full");
             return;
         }
         Throttle t = v.getThrottle();
         int throttle = t == null ? 0 : t.getCurrent();
         if (engineBlocksRefuel(input != null && input.refuelWhileRunning(), throttle)) {
-            if(p != null) p.sendMessage("§cCannot refuel while the engine is on");
+            if(p != null) Texts.send(p, "fuel.running");
             return;
         }
         if(amount < 0) return;
         current+=amount;
         if(current > capacity) current = capacity;
         playRefuelSound(p, v);
-        p.sendMessage("§aFuel: §e"+Math.round(current)+"/"+Math.round(capacity));
+        Texts.send(p, "fuel.filled", "fuel", Math.round(current), "capacity", Math.round(capacity));
         p.getInventory().getItemInMainHand().setAmount(p.getInventory().getItemInMainHand().getAmount()-1);
     }
 

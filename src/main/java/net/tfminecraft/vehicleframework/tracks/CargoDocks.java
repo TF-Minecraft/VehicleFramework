@@ -30,6 +30,7 @@ import net.tfminecraft.vehicleframework.ownership.OwnershipAccess;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
 import net.tfminecraft.vehicleframework.tracks.DockRegistry.Dock;
 import net.tfminecraft.vehicleframework.tracks.DockRegistry.Mode;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.handlers.TrainHandler;
 import net.tfminecraft.vehicleframework.vehicles.handlers.container.Container;
@@ -310,23 +311,23 @@ public final class CargoDocks {
 	public static void cycle(Player player, Block block) {
 		String owner = OwnershipAccess.ownerValue(player).orElse(null);
 		if (owner == null) {
-			player.sendMessage("§cYou need a character to mark a cargo dock");
+			Texts.send(player, "dock.no-character");
 			return;
 		}
 		String world = block.getWorld().getName();
 		Dock dock = DockRegistry.at(world, block.getX(), block.getY(), block.getZ());
 		if (dock != null && !dock.owner().equalsIgnoreCase(owner) && !Permissions.isAdmin(player)) {
-			player.sendMessage("§cThis cargo dock belongs to someone else");
+			Texts.send(player, "dock.not-yours");
 			return;
 		}
 		Mode next = dock == null ? Mode.LOAD : dock.mode().next();
 		DockRegistry.set(world, block.getX(), block.getY(), block.getZ(), next, dock == null ? owner : dock.owner());
 		if (next == Mode.LOAD) {
-			player.sendMessage("§aCargo dock: load. Your tape-driven trains that stop here take items from it.");
+			Texts.send(player, "dock.load");
 		} else if (next == Mode.UNLOAD) {
-			player.sendMessage("§aCargo dock: unload. Your tape-driven trains that stop here leave their cargo in it.");
+			Texts.send(player, "dock.unload");
 		} else {
-			player.sendMessage("§eCargo dock removed");
+			Texts.send(player, "dock.removed");
 		}
 		player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, next == null ? 0.8f : 1.2f);
 		RecorderLog.interact("dock", player.getName() + " mode=" + next + " at=" + DockRegistry.key(world,

@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import net.tfminecraft.tlibs.character.CharacterRef;
 import net.tfminecraft.tlibs.character.CharacterSession;
 import net.tfminecraft.vehicleframework.VehicleFramework;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 /**
@@ -21,15 +22,15 @@ public final class PendingActions {
 	public static final long TIMEOUT_TICKS = 1200L;
 
 	public enum Kind {
-		WHITELIST_ADD("§cWhitelist entry timed out."),
-		RENAME("§cNaming timed out."),
-		TAKEOVER("§cTakeover expired."),
-		SERVER("§cServer vehicle action expired.");
+		WHITELIST_ADD("ownership.whitelist-expired"),
+		RENAME("ownership.rename-expired"),
+		TAKEOVER("staff.takeover.expired"),
+		SERVER("staff.server.expired");
 
-		private final String timeoutMessage;
+		private final String timeoutKey;
 
-		Kind(String timeoutMessage) {
-			this.timeoutMessage = timeoutMessage;
+		Kind(String timeoutKey) {
+			this.timeoutKey = timeoutKey;
 		}
 	}
 
@@ -55,7 +56,7 @@ public final class PendingActions {
 		Pending[] started = new Pending[1];
 		int taskId = Bukkit.getScheduler().runTaskLater(VehicleFramework.plugin, () -> {
 			if (pending.remove(key, started[0])) {
-				player.sendMessage(kind.timeoutMessage);
+				Texts.send(player, kind.timeoutKey);
 			}
 		}, TIMEOUT_TICKS).getTaskId();
 		started[0] = new Pending(kind, vehicle, session, target, taskId);

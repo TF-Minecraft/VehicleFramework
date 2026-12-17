@@ -9,6 +9,7 @@ import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.ownership.OwnershipAccess;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 public final class VehicleTicketInteract {
@@ -34,11 +35,11 @@ public final class VehicleTicketInteract {
 		}
 		ActiveVehicle source = vehicle.ticketSource();
 		if (!source.getOwnerData().isTicketsEnabled() || source.getOwnerData().getTicketId() == null) {
-			player.sendMessage("§cTickets are not enabled on this vehicle");
+			Texts.send(player, "ticket.not-enabled");
 			return true;
 		}
 		mintOne(player, hand, source);
-		player.sendMessage("§aCreated a ticket for §e" + source.getName());
+		Texts.send(player, "ticket.created", "vehicle", Texts.name(source.getName()));
 		player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1.2f);
 		return true;
 	}

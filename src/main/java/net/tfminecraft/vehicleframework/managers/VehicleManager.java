@@ -106,16 +106,18 @@ import net.tfminecraft.vehicleframework.vehicles.handlers.train.ConsistRelinker;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.DeckRiders;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.DeckBody;
 import net.tfminecraft.vehicleframework.vehicles.Vehicle;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class VehicleManager implements Listener{
-	public static final String TICKET_NEEDED = "§cYou need a ticket for this vehicle.";
-	public static final String TICKET_PASSENGER_ONLY = "§cA ticket only lets you ride in a passenger seat.";
-	public static final String NOT_ALLOWED_ABOARD = "§cThe owner has not allowed you aboard this vehicle.";
-	public static final String NOT_ALLOWED_PAINT = "§cThe owner has not allowed you to paint this vehicle.";
-	public static final String NOT_YOUR_SKIN = "§cYou do not own this skin.";
-	public static final String NOT_ALLOWED_TOW = "§cThe owner has not allowed you to tow this vehicle.";
-	public static final String NOT_ALLOWED_TOWING = "§cThe owner has not allowed you to hitch anything to this vehicle.";
-	public static final String NOT_ALLOWED_UNHITCH = "§cThe owner has not allowed you to unhitch this vehicle.";
+	/** {@code messages.yml} keys of the refusals. */
+	public static final String TICKET_NEEDED = "seat.ticket-needed";
+	public static final String TICKET_PASSENGER_ONLY = "seat.ticket-passenger-only";
+	public static final String NOT_ALLOWED_ABOARD = "seat.not-allowed";
+	public static final String NOT_ALLOWED_PAINT = "skin.not-allowed";
+	public static final String NOT_YOUR_SKIN = "skin.not-yours";
+	public static final String NOT_ALLOWED_TOW = "tow.not-allowed";
+	public static final String NOT_ALLOWED_TOWING = "tow.not-allowed-hitch";
+	public static final String NOT_ALLOWED_UNHITCH = "tow.not-allowed-unhitch";
 	// Checkpoints run every 5 minutes; the SQLite backup copy runs on every 6th.
 	static final int BACKUP_EVERY_CHECKPOINTS = 6;
 	private int checkpoints;
@@ -260,7 +262,7 @@ public class VehicleManager implements Listener{
 						+ " after admin kill");
 			}
 			count++;
-			if(p != null) VFLogger.message(p, "§cKilled "+v.getName());
+			if(p != null) Texts.send(p, "staff.killed", "vehicle", Texts.name(v.getName()));
 		}
 		return count;
 	}
@@ -380,7 +382,7 @@ public class VehicleManager implements Listener{
 	                Player p = entry.getKey();
 
 	                if (p.getLocation().distanceSquared(v.getEntity().getLocation()) > 64) {
-	                    p.sendMessage("§7Deselected " + v.getName() + " §7for towing (Too far away)");
+	                    Texts.send(p, "tow.deselected-far", "vehicle", Texts.name(v.getName()));
 	                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 	                    iterator.remove(); // Safely remove the entry
 	                }
@@ -498,8 +500,8 @@ public class VehicleManager implements Listener{
 				p, ticketSource.getOwnerData().getTicketId());
 		boolean admitted = ServerVehicles.isServer(v) || OwnershipAccess.admits(v, OwnershipAccess.key(p));
 		if (!VehicleTicketRules.mayOpenSeatMenu(v.getOwnerData(), ticketSource.getOwnerData(), admitted, hasTicket)) {
-	    	p.sendMessage(ticketSource.getOwnerData().isTicketsEnabled()
-	    			? "§cYou need a ticket to board this vehicle."
+	    	Texts.send(p, ticketSource.getOwnerData().isTicketsEnabled()
+	    			? "seat.ticket-to-board"
 	    			: NOT_ALLOWED_ABOARD);
 	    	return;
 	    }
@@ -507,7 +509,7 @@ public class VehicleManager implements Listener{
 	    long ejectUntil = ejectUntil(p, v);
 	    if (ejectUntil > System.currentTimeMillis()) {
 	    	long remaining = (ejectUntil - System.currentTimeMillis() + 999) / 1000;
-	    	p.sendMessage("§cYou cannot enter this vehicle for §e" + remaining + "§c more seconds.");
+	    	Texts.send(p, "seat.ejected-wait", "seconds", remaining);
 	    	return;
 	    }
 	    // Clear any pending entity mount when opening the seat menu again
@@ -528,29 +530,29 @@ public class VehicleManager implements Listener{
 		String seatBone = pendingEntitySeat.remove(p);
 		if(v == null || seatBone == null) return;
 		if(v.isDestroyed()) {
-			p.sendMessage("§cThe vehicle has been destroyed");
+			Texts.send(p, "seat.destroyed");
 			return;
 		}
 		if (!ServerVehicles.check(p, v)) return;
 		if(!isEntityAllowed(entity, v.getEntitySeatWhitelist())) {
-			p.sendMessage("§cThat creature cannot ride in this seat");
+			Texts.send(p, "seat.creature-refused");
 			return;
 		}
 		Seat seat = v.getSeat(seatBone);
 		if(seat == null || seat.isOccupied()) {
-			p.sendMessage("§cSeat is no longer available");
+			Texts.send(p, "seat.unavailable");
 			return;
 		}
 		MountResult mounted = v.addPassenger(entity, seat);
 		if (mounted == MountResult.MOUNTED) {
-			p.sendMessage("§aPassenger seated");
+			Texts.send(p, "seat.creature-seated");
 			return;
 		}
 		if (mounted == MountResult.REJECTED) {
 			recoverRejectedMount(v, entity, seat.getBone(), p);
 			return;
 		}
-		p.sendMessage("§cSeat is no longer available");
+		Texts.send(p, "seat.unavailable");
 	}
 
 	private boolean isEntityAllowed(Entity entity, List<String> whitelist) {
@@ -592,13 +594,13 @@ public class VehicleManager implements Listener{
 
 	private boolean mayPaint(Player p, ActiveVehicle v) {
 		if (mayHandle(p, v)) return true;
-		p.sendMessage(NOT_ALLOWED_PAINT);
+		Texts.send(p, NOT_ALLOWED_PAINT);
 		return false;
 	}
 
 	private boolean mayTow(Player p, ActiveVehicle v, String refusal) {
 		if (mayHandle(p, v)) return true;
-		p.sendMessage(refusal);
+		Texts.send(p, refusal);
 		p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 		return false;
 	}
@@ -607,7 +609,7 @@ public class VehicleManager implements Listener{
 	private boolean mayUnhitch(Player p, ActiveVehicle v) {
 		ActiveVehicle towed = v.getTowHandler().getTowPoint().getMountedVehicle();
 		if (mayHandle(p, v) || towed != null && mayHandle(p, towed)) return true;
-		p.sendMessage(NOT_ALLOWED_UNHITCH);
+		Texts.send(p, NOT_ALLOWED_UNHITCH);
 		p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 		return false;
 	}
@@ -615,10 +617,10 @@ public class VehicleManager implements Listener{
 	public void towSelect(Player p, ActiveVehicle v) {
 		if (!mayTow(p, v, NOT_ALLOWED_TOW)) return;
 		if(tow.containsKey(p)) {
-			p.sendMessage("§7Deselected "+tow.get(p).getName()+" §7for towing");
+			Texts.send(p, "tow.deselected", "vehicle", Texts.name(tow.get(p).getName()));
 			tow.remove(p);
 		}
-		p.sendMessage("§aSelected "+v.getName()+" §afor towing, right click a vehicle to attach it");
+		Texts.send(p, "tow.selected", "vehicle", Texts.name(v.getName()));
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 		tow.put(p, v);
 	}
@@ -627,7 +629,7 @@ public class VehicleManager implements Listener{
 		if (!mayTow(p, v, NOT_ALLOWED_TOWING)) return;
 		TowHandler h = v.getTowHandler();
 		if(h.isOccupied()) {
-			p.sendMessage("§cThis vehicle is already towing something");
+			Texts.send(p, "tow.occupied");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
@@ -637,13 +639,13 @@ public class VehicleManager implements Listener{
 			return;
 		}
 		if(h.getTowLocation().distanceSquared(selected.getEntity().getLocation()) > 16) {
-			p.sendMessage("§cThis vehicle is too far away");
+			Texts.send(p, "tow.too-far");
 			p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 			return;
 		}
 		h.attach(tow.get(p));
 		tow.remove(p);
-		p.sendMessage("§aAttached "+selected.getName()+" §ato "+v.getName());
+		Texts.send(p, "tow.attached", "vehicle", Texts.name(selected.getName()), "target", Texts.name(v.getName()));
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 	}
 	
@@ -728,7 +730,7 @@ public class VehicleManager implements Listener{
 				VFLogger.log("Failed to tombstone " + describeVehicle(v) + " at " + describeLocation(v)
 						+ " after player destroy");
 			}
-			p.sendMessage("§cRemoved");
+			Texts.send(p, "staff.destroyed");
 			return;
 		}
 		//Repair
@@ -761,21 +763,21 @@ public class VehicleManager implements Listener{
 					if(success) tow.remove(p);
 					return;
 				} else {
-					p.sendMessage("§cThis vehicle cannot tow anything");
+					Texts.send(p, "tow.cannot-tow");
 					p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 					return;
 				}
 			} else if(!tow.containsKey(p) && v.hasTowHandler() && v.getTowHandler().isOccupied()) {
 				if (!mayUnhitch(p, v)) return;
 				v.getTowHandler().unattach();
-				p.sendMessage("§eStopped towing");
+				Texts.send(p, "tow.stopped");
 				p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1f);
 				return;
 			} else if(v.isTrain() && v.getBehaviourHandler().getTrainHandler().isAttachable()){
 				towSelect(p, v);
 				return;
 			} else {
-				p.sendMessage("§cThis vehicle cannot be towed");
+				Texts.send(p, "tow.cannot-be-towed");
 				p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
 				return;
 			}
@@ -1047,9 +1049,9 @@ public class VehicleManager implements Listener{
 			return true;
 		}
 		if (!source.getOwnerData().isTicketsEnabled()) {
-			p.sendMessage(NOT_ALLOWED_ABOARD);
+			Texts.send(p, NOT_ALLOWED_ABOARD);
 		} else {
-			p.sendMessage(has ? TICKET_PASSENGER_ONLY : TICKET_NEEDED);
+			Texts.send(p, has ? TICKET_PASSENGER_ONLY : TICKET_NEEDED);
 		}
 		return false;
 	}
@@ -1104,16 +1106,16 @@ public class VehicleManager implements Listener{
 
 	public void recoverRejectedMount(ActiveVehicle vehicle, Entity rider, String seatBone, Player notify) {
 		if (vehicle == null || vehicle.isDestroyed()) {
-			if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+			if (notify != null) Texts.send(notify, "seat.mount-failed");
 			return;
 		}
 		String uuid = vehicle.getUUID();
 		if (uuid == null || uuid.isBlank() || !mountReloading.add(uuid)) {
-			if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+			if (notify != null) Texts.send(notify, "seat.mount-failed");
 			return;
 		}
 		if (notify != null) {
-			notify.sendMessage("§eReloading the vehicle.");
+			Texts.send(notify, "seat.reloading");
 		}
 		UUID riderId = rider == null ? null : rider.getUniqueId();
 		UUID notifyId = notify == null ? null : notify.getUniqueId();
@@ -1125,32 +1127,32 @@ public class VehicleManager implements Listener{
 			Player notify = notifyId == null ? null : Bukkit.getPlayer(notifyId);
 			ActiveVehicle vehicle = getByUUID(uuid);
 			if (vehicle == null || vehicle.getEntity() == null || !vehicle.getEntity().isValid()) {
-				if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
 			Location loc = vehicle.getEntity().getLocation().clone();
 			if (!unload(vehicle, "after a rejected mount")) {
-				if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
 			VehiclePersistence persistence = VehiclePersistence.current();
 			if (persistence == null) {
-				if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
 			Optional<IncompleteVehicle> loaded = persistence.loadIncomplete(uuid);
 			if (loaded.isEmpty() || loaded.get().getId() == null || loaded.get().getId().isBlank()) {
-				if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
 			Vehicle type = VehicleLoader.getByString(loaded.get().getId());
 			if (type == null) {
-				if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
 			ActiveVehicle fresh = spawn(loc, type, loaded.get());
 			if (fresh == null) {
-				if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
 			retryMount(fresh, riderId, seatBone, notify);
@@ -1162,7 +1164,7 @@ public class VehicleManager implements Listener{
 	private void retryMount(ActiveVehicle fresh, UUID riderId, String seatBone, Player notify) {
 		Seat seat = fresh.getSeat(seatBone);
 		if (seat == null) {
-			if (notify != null) notify.sendMessage("§cCould not mount this seat.");
+			if (notify != null) Texts.send(notify, "seat.mount-failed");
 			return;
 		}
 		Entity rider = riderId == null ? null : Bukkit.getEntity(riderId);
@@ -1184,7 +1186,7 @@ public class VehicleManager implements Listener{
 		if(s == null) return;
 		if (ejectUntil(p, v) > System.currentTimeMillis()) {
 			long remaining = (ejectUntil(p, v) - System.currentTimeMillis() + 999) / 1000;
-			p.sendMessage("§cYou cannot enter this vehicle for §e" + remaining + "§c more seconds.");
+			Texts.send(p, "seat.ejected-wait", "seconds", remaining);
 			return;
 		}
 		if (!allowTicketSeat(p, v, s)) {
@@ -1208,7 +1210,7 @@ public class VehicleManager implements Listener{
 		if(i == null) return;
 		if(i.getType().equals(Material.GRAY_STAINED_GLASS_PANE)) return;
 		if(v.isDestroyed()) {
-	    	p.sendMessage("Vehicle is destroyed");
+	    	Texts.send(p, "seat.destroyed");
 	    	return;
 	    }
 		if(e.getSlot() == 25) {
@@ -1240,7 +1242,7 @@ public class VehicleManager implements Listener{
 				Entity mounted = seat.getEntity();
 				v.dismountPassenger(mounted, false);
 				mounted.teleport(p.getLocation());
-				p.sendMessage("§ePassenger dismounted");
+				Texts.send(p, "seat.creature-out");
 			}
 			p.closeInventory();
 			return;
@@ -1250,7 +1252,7 @@ public class VehicleManager implements Listener{
 			pendingEntityVehicle.put(p, v);
 			pendingEntitySeat.put(p, id);
 			p.closeInventory();
-			p.sendMessage("§eRight-click a creature to seat it here");
+			Texts.send(p, "seat.pick-creature");
 			return;
 		}
 		if(i.getType().equals(Material.YELLOW_CONCRETE)) {
@@ -1261,18 +1263,18 @@ public class VehicleManager implements Listener{
 				if(occupant instanceof Player) {
 					Player ejected = (Player) occupant;
 					if (ejected.getUniqueId().equals(p.getUniqueId())) {
-						p.sendMessage("§cYou cannot eject yourself");
+						Texts.send(p, "seat.eject-self");
 						return;
 					}
 					v.dismountPassenger(ejected, false);
 					putEjectCooldown(ejected, v);
-					ejected.sendMessage("§cYou have been removed from this vehicle by the owner and cannot re-enter it for 60 seconds.");
-					p.sendMessage("§aEjected §e" + OwnerNames.player(ejected) + "§a from the vehicle.");
+					Texts.send(ejected, "seat.ejected");
+					Texts.send(p, "seat.eject-done", "player", OwnerNames.player(ejected));
 					inv.seatSelection(p.getOpenInventory().getTopInventory(), p, v, false);
 					return;
 				}
 			}
-			p.sendMessage("§cSeat is occupied");
+			Texts.send(p, "seat.occupied");
 			return;
 		}
 		if (!allowTicketSeat(p, v, seat)) {
@@ -1280,7 +1282,7 @@ public class VehicleManager implements Listener{
 		}
 		if (ejectUntil(p, v) > System.currentTimeMillis()) {
 			long remaining = (ejectUntil(p, v) - System.currentTimeMillis() + 999) / 1000;
-			p.sendMessage("§cYou cannot enter this vehicle for §e" + remaining + "§c more seconds.");
+			Texts.send(p, "seat.ejected-wait", "seconds", remaining);
 			return;
 		}
 	    if (!takeSeat(p, v, seat)) return;
@@ -1301,7 +1303,7 @@ public class VehicleManager implements Listener{
 		if(i == null) return;
 		if(i.getType().equals(Material.GRAY_STAINED_GLASS_PANE)) return;
 	    if(v.isDestroyed()) {
-	    	p.sendMessage("Vehicle is destroyed");
+	    	Texts.send(p, "seat.destroyed");
 	    	return;
 	    }
 		if (!mayPaint(p, v)) return;
@@ -1309,20 +1311,20 @@ public class VehicleManager implements Listener{
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_skin_id");
 		String skinId = i.getItemMeta().getPersistentDataContainer().get(key, PersistentDataType.STRING);
 		if (skinId != null && skinId.equalsIgnoreCase(v.getSkinHandler().getCurrentSkin().getId())) {
-			p.sendMessage("§cAlready using this skin");
+			Texts.send(p, "skin.current");
 			return;
 		}
 		VehicleSkin chosen = skinId == null ? null : v.getSkinHandler().getSkins().get(skinId);
 		if (chosen == null || !SkinHandler.isModelAvailable(chosen)) {
-			p.sendMessage("§cThat skin is not available.");
+			Texts.send(p, "skin.unavailable");
 			return;
 		}
 		if (!chosen.mayUse(p)) {
-			p.sendMessage(NOT_YOUR_SKIN);
+			Texts.send(p, NOT_YOUR_SKIN);
 			return;
 		}
 		if (!v.changeSkin(skinId)) {
-			p.sendMessage("§cCould not change skin.");
+			Texts.send(p, "skin.failed");
 			return;
 		}
 		inv.skinSelection(p.getOpenInventory().getTopInventory(), p, v, false);
@@ -1349,7 +1351,7 @@ public class VehicleManager implements Listener{
 			return;
 		}
 		e.setCancelled(true);
-		e.getWhoClicked().sendMessage("§cThat item cannot be stored here.");
+		Texts.send(e.getWhoClicked(), "storage.not-allowed");
 	}
 
 	@EventHandler
@@ -1372,7 +1374,7 @@ public class VehicleManager implements Listener{
 		for (int slot : e.getRawSlots()) {
 			if (slot < topSize) {
 				e.setCancelled(true);
-				e.getWhoClicked().sendMessage("§cThat item cannot be stored here.");
+				Texts.send(e.getWhoClicked(), "storage.not-allowed");
 				return;
 			}
 		}
@@ -1435,9 +1437,7 @@ public class VehicleManager implements Listener{
 			return true;
 		}
 		pendingAirborneDismount.put(p.getUniqueId(), nowMs + AIRBORNE_DISMOUNT_CONFIRM_MS);
-		p.sendActionBar(net.kyori.adventure.text.Component.text(
-				"Airborne! Click Dismount again within 2s to dismount.",
-				net.kyori.adventure.text.format.NamedTextColor.RED));
+		Texts.send(p, "seat.airborne");
 		return false;
 	}
 

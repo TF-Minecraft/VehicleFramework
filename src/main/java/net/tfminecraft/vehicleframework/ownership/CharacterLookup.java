@@ -68,14 +68,10 @@ public final class CharacterLookup {
 		return living;
 	}
 
-	/** Probes once, logging the result. */
+	/** Probes once. */
 	public static synchronized Optional<Method> probe() {
 		if (findByName == null) {
 			findByName = probe(Characters.class);
-			if (findByName.isEmpty()) {
-				VFLogger.info("TLibs has no Characters.findByName (needs 2.5.0): typed whitelist names are off; "
-						+ "the nearby picker still works.");
-			}
 		}
 		return findByName;
 	}

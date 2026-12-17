@@ -31,6 +31,7 @@ import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.VehicleComponent;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class RepairManager implements Listener{
 	@SuppressWarnings("deprecation")
@@ -69,13 +70,13 @@ public class RepairManager implements Listener{
 		repairing.remove(p);
 		activeTool.remove(p);
 		if(weaponRepair.containsKey(p)) {
-			p.sendMessage("§cRepairing cancelled");
+			Texts.send(p, "repair.cancelled");
 			p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_LAND, 1f, 1f);
 			weaponRepair.get(p).getHealthData().stopRepair();
 			weaponRepair.remove(p);
 		}
 		if(beingRepaired.containsKey(p)) {
-			p.sendMessage("§cRepairing cancelled");
+			Texts.send(p, "repair.cancelled");
 			p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_LAND, 1f, 1f);
 			beingRepaired.get(p).getHealthData().stopRepair();
 			beingRepaired.remove(p);
@@ -93,17 +94,17 @@ public class RepairManager implements Listener{
 		if(!api.getChecker().checkItemWithPath(i, Cache.repairItem)) return;
 		if(v.getSeat(p) == null) {
 			if(v.getCurrentState().getType().equals(State.FLYING)) {
-				p.sendMessage("§cCannot repair while flying");
+				Texts.send(p, "repair.flying");
 				return;
 			}
 			if(Math.abs(v.getAccessPanel().getSpeed()) > 0.2) {
-				p.sendMessage("§cCannot repair while moving");
+				Texts.send(p, "repair.moving");
 				return;
 			}
 		} else {
 			Seat s = v.getSeat(p);
 			if(!s.getType().equals(SeatType.MECHANIC)) {
-				p.sendMessage("§cYou are not in a mechanic seat");
+				Texts.send(p, "repair.not-mechanic");
 				return;
 			}
 		}
@@ -111,11 +112,9 @@ public class RepairManager implements Listener{
 		inv.repairWindow(null, p, v, true, activeTool.get(p));
 	}
 	
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	public void tick() {
 		for(Player p : new java.util.ArrayList<>(repairing.keySet())) {
-			if(!p.getOpenInventory().getTitle().equalsIgnoreCase("§7Repair Vehicle")) {
+			if(!(p.getOpenInventory().getTopInventory().getHolder() instanceof VFInventoryHolder h) || h.getType() != VFGUI.REPAIR) {
 				stop(p);
 				continue;
 			}
@@ -171,11 +170,11 @@ public class RepairManager implements Listener{
 		VehicleComponent c = v.getComponent(type);
 		if(c == null) return;
 		if(isBeingRepaired(c)) {
-			p.sendMessage("§cComponent is already under repair");
+			Texts.send(p, "repair.part-busy");
 			return;
 		}
 		if(repairing.containsKey(p)) {
-			p.sendMessage("§cYou are already repairing something");
+			Texts.send(p, "repair.busy");
 			return;
 		}
 		String tool = activeTool.get(p);
@@ -193,7 +192,6 @@ public class RepairManager implements Listener{
 			Object attempt = new Object();
 			repairAttempts.put(p, attempt);
 			new BukkitRunnable() {
-		        @SuppressWarnings("deprecation")
 				@Override
 		        public void run() {
 					if (repairAttempts.get(p) != attempt) return;
@@ -202,7 +200,7 @@ public class RepairManager implements Listener{
 		        	beingRepaired.remove(p);
 					repairing.remove(p);
 					repairAttempts.remove(p);
-		        	p.sendMessage("§aRepaired §e"+Text.capitalize(c.getType().toString().toLowerCase()));
+		        	Texts.send(p, "repair.done", "part", Text.capitalize(c.getType().toString().toLowerCase()));
 		        	p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 1f, 1f);
 		        }
 		    }.runTaskLater(VehicleFramework.plugin, c.getHealthData().getBaseRepairTime()*1L);
@@ -212,11 +210,11 @@ public class RepairManager implements Listener{
 		ActiveWeapon w = v.getWeaponHandler().getWeapon(m.getPersistentDataContainer().get(key, PersistentDataType.STRING));
 		if(w == null) return;
 		if(isBeingRepaired(w)) {
-			p.sendMessage("§cWeapon is already under repair");
+			Texts.send(p, "repair.weapon-busy");
 			return;
 		}
 		if(repairing.containsKey(p)) {
-			p.sendMessage("§cYou are already repairing something");
+			Texts.send(p, "repair.busy");
 			return;
 		}
 		if(w.getHealthData().getHealthPercentage() < 100) {
@@ -238,7 +236,7 @@ public class RepairManager implements Listener{
 					weaponRepair.remove(p);
 					repairing.remove(p);
 					repairAttempts.remove(p);
-					p.sendMessage("§aRepaired §e"+w.getName());
+					Texts.send(p, "repair.done", "part", Texts.name(w.getName()));
 					p.getWorld().playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 1f, 1f);
 				}
 			}.runTaskLater(VehicleFramework.plugin, w.getHealthData().getBaseRepairTime()*1L);

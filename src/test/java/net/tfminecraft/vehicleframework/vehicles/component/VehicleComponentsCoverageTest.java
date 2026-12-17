@@ -46,6 +46,7 @@ import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.enums.SeatType;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.LocomotiveOverdrive;
 import net.tfminecraft.vehicleframework.vehicles.util.AccessPanel;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class VehicleComponentsCoverageTest {
     @BeforeAll static void bootstrapRegistries() {
@@ -216,7 +217,7 @@ class VehicleComponentsCoverageTest {
         EngineFixture f = engine(true); Player player = mock(Player.class);
         f.engine.start(player); f.engine.start(player);
         assertTrue(f.engine.isStarted()); assertEquals(1, f.throttle().getCurrent());
-        verify(player).sendMessage("§e[Motor] §astarted!"); f.engine.stop();
+        Said.times(1, player, "[Motor] started!"); f.engine.stop();
         assertFalse(f.engine.isStarted()); assertEquals(0, f.throttle().getCurrent());
         EngineFixture automatic = engine(false); automatic.throttle().setThrottle(20); automatic.engine.stop();
         assertTrue(automatic.engine.isStarted()); assertEquals(20, automatic.throttle().getCurrent());
@@ -239,16 +240,16 @@ class VehicleComponentsCoverageTest {
         when(f.vehicle.playEffect(CustomAction.ENGINE_START_FAIL)).thenReturn(effect);
         Player player = mock(Player.class); engine.start(player); assertFalse(engine.isStarted());
         if (custom) {
-            timers.get(0).run(); verify(player, never()).sendMessage(contains("failed"));
+            timers.get(0).run(); Said.times(0, player, "failed");
             when(effect.isFinished()).thenReturn(true); timers.get(0).run();
         }
-        verify(player).sendMessage("§e[Motor] §cfailed!");
+        Said.times(1, player, "[Motor] failed!");
         doReturn(0.).when(engine).rollStartChance(); engine.start(mock(Player.class)); assertTrue(engine.isStarted());
     }
 
     @Test void fuelRequiredForStartingAndAnAlreadyOffEmptyEngineStaysIdle() {
         fuelRequired(); EngineFixture f = engine(true); Player player = mock(Player.class);
-        f.engine.start(player); assertFalse(f.engine.isStarted()); verify(player).sendMessage("§e[Motor] §cNo fuel!");
+        f.engine.start(player); assertFalse(f.engine.isStarted()); Said.times(1, player, "[Motor] No fuel!");
         f.throttle().setThrottle(20); f.engine.tick(List.of()); assertEquals(0, f.throttle().getCurrent());
     }
 
@@ -298,10 +299,10 @@ class VehicleComponentsCoverageTest {
         EngineFixture f = engine(false); Hull hull = new Hull(new Hull(config(false)), f.vehicle, f.model, null);
         hull.startFire(); var fire = hull.getFire();
         assertTrue(fire.getProgress() >= 1 && fire.getProgress() <= 7);
-        fire.setProgress(30); assertEquals("§eSmall Fire: §630%", fire.getFireString()); assertFalse(fire.engulfed());
-        fire.setProgress(50); assertEquals("§cWidespread Fire!: §650%", fire.getFireString());
+        fire.setProgress(30); assertEquals("part.fire.small", fire.getFireKey()); assertFalse(fire.engulfed());
+        fire.setProgress(50); assertEquals("part.fire.large", fire.getFireKey());
         fire.fight(); assertTrue(fire.getProgress() >= 47 && fire.getProgress() <= 50);
-        fire.setProgress(80); assertEquals("§4Massive Fire!!: §680%", fire.getFireString());
+        fire.setProgress(80); assertEquals("part.fire.massive", fire.getFireKey());
         fire.setProgress(110); fire.tick(); assertEquals(100, fire.getProgress()); assertTrue(fire.engulfed());
         fire.setProgress(-1); fire.fight(); assertEquals(0, fire.getProgress()); assertFalse(fire.engulfed());
         hull.slowTick(List.of()); assertFalse(hull.isOnFire());
@@ -536,7 +537,7 @@ class VehicleComponentsCoverageTest {
         harness.mount(driver, horse); harness.mount(driver, creature); harness.mount(driver, mock(Entity.class));
         assertTrue(harness.hasMounts()); assertEquals(.2, harness.getSpeed());
         assertEquals(List.of(horse, creature), harness.getMountedEntities());
-        verify(driver).sendMessage("§cThere is no room to hitch the creature");
+        Said.times(1, driver, "There is no room to hitch the creature");
         harness.tick(List.of()); verify(f.panel).setSpeed(.2); verify(f.panel).setTurnRate(2.5);
         harness.slowTick(List.of());
     }
@@ -597,11 +598,11 @@ class VehicleComponentsCoverageTest {
         EngineFixture f = engine(false); Player player = mock(Player.class);
         var currentState = f.states.getCurrentState(); when(f.vehicle.getCurrentState()).thenReturn(currentState);
         when(f.states.getCurrentState().getType()).thenReturn(State.FLYING); tank.refuel(player, f.vehicle, 10);
-        verify(player).sendMessage(contains("Cannot refuel in this state")); assertEquals(0, tank.getCurrent());
+        Said.times(1, player, "Cannot refuel in the "); assertEquals(0, tank.getCurrent());
         when(f.states.getCurrentState().getType()).thenReturn(State.GROUND); when(f.vehicle.getThrottle()).thenReturn(f.throttle());
         f.throttle().setThrottle(10); tank.refuel(player, f.vehicle, 10);
-        verify(player).sendMessage("§cCannot refuel while the engine is on");
-        tank.setFuel(100); tank.refuel(player, f.vehicle, 10); verify(player).sendMessage("§cFuel tank is full");
+        Said.times(1, player, "Cannot refuel while the engine is on");
+        tank.setFuel(100); tank.refuel(player, f.vehicle, 10); Said.times(1, player, "Fuel tank is full");
         tank.setFuel(0); f.throttle().setThrottle(0); tank.refuel(player, f.vehicle, -1); assertEquals(0, tank.getCurrent());
     }
 
@@ -614,7 +615,7 @@ class VehicleComponentsCoverageTest {
         when(fuel.getSoundVolume()).thenReturn(.7f); when(fuel.getSoundPitch()).thenReturn(.9f);
         FuelTank tank = new FuelTank(90, 100, 2, List.of(), fuel); tank.refuel(player, f.vehicle, 20);
         assertEquals(100, tank.getCurrent()); assertEquals(100, tank.getPercentage()); assertEquals(2, can.getAmount());
-        verify(player).sendMessage("§aFuel: §e100/100");
+        Said.times(1, player, "Fuel: 100/100");
         if (custom) verify(world).playSound(any(Location.class), eq("refuel"), eq(SoundCategory.BLOCKS), eq(.7f), eq(.9f));
         else verify(world).playSound(any(Location.class), eq(Sound.ITEM_BUCKET_FILL), eq(1f), eq(.8f));
     }

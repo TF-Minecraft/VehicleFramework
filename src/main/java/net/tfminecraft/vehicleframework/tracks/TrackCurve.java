@@ -3,6 +3,7 @@ package net.tfminecraft.vehicleframework.tracks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackCurve {
 	public static final double STRAIGHT_EPS = 0.02;
@@ -98,8 +99,7 @@ public final class TrackCurve {
 		double cross = tx * dz - tz * dx;
 		if (Math.abs(cross) <= STRAIGHT_EPS * horiz) {
 			if (along < 0) {
-				throw new TrackLayException(
-						"Turn is too sharp: the end is behind the track heading. Pick an end ahead of the current track.");
+				throw new TrackLayException(Texts.get("track.refused.turn-behind"));
 			}
 			points = TrackGenerate.densify(ax, ay, az, bx, ay, bz, step);
 		} else {
@@ -592,11 +592,8 @@ public final class TrackCurve {
 		double angle = Math.atan2(pox * qoz - poz * qox, pox * qox + poz * qoz);
 		double absDeg = Math.abs(Math.toDegrees(angle));
 		if (absDeg > maxTurnDegrees + 1e-6) {
-			throw new TrackLayException("Turn is too sharp (heading change "
-					+ format(absDeg)
-					+ " degrees, max "
-					+ format(maxTurnDegrees)
-					+ "). Lay a longer or gentler curve.");
+			throw new TrackLayException(Texts.get("track.refused.turn",
+					"degrees", format(absDeg), "max", format(maxTurnDegrees)));
 		}
 		double arcLen = radius * Math.abs(angle);
 		double increment = Math.max(1e-6, step);
@@ -629,13 +626,8 @@ public final class TrackCurve {
 				(bx - ax) * (bx - ax) + (by - ay) * (by - ay) + (bz - az) * (bz - az));
 		if (dist < minDistance) {
 			double remain = minDistance - dist;
-			throw new TrackLayException("Need at least "
-					+ format(minDistance)
-					+ " blocks (you are "
-					+ format(dist)
-					+ ", "
-					+ format(remain)
-					+ " more).");
+			throw new TrackLayException(Texts.get("track.refused.too-close",
+					"min", format(minDistance), "distance", format(dist), "missing", format(remain)));
 		}
 	}
 

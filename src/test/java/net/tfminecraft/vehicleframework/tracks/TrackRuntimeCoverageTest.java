@@ -36,6 +36,7 @@ import net.tfminecraft.vehicleframework.enums.VehicleDeath;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
 import net.tfminecraft.vehicleframework.test.RegistryFixture;
 import net.tfminecraft.vehicleframework.util.ImpactVfx;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.handlers.TrainHandler;
 
@@ -177,7 +178,7 @@ class TrackRuntimeCoverageTest {
         List<double[]> keep = points(-2, -1, 0), stroke = points(0, 1, 2, 3); TrackSpline spline = rail(stroke);
         assertFalse(TrackBuildAnimator.start(player, spline, keep, stroke)); verify(registry).persistPoints(eq(spline.getId()), argThat(p -> p.size() == keep.size()));
         contents[0] = stack(Material.IRON_INGOT, 1); assertTrue(TrackBuildAnimator.start(player, spline, keep, stroke)); TrackBuildAnimator.tick(); TrackBuildAnimator.tick();
-        assertFalse(TrackBuildAnimator.isBuilding(spline.getId())); verify(player).sendMessage("§cNot enough track to finish."); verify(registry).persistPoints(eq(spline.getId()), argThat(p -> p.size() == 4 && p.getLast()[2] == 1));
+        assertFalse(TrackBuildAnimator.isBuilding(spline.getId())); Said.times(1, player, "Not enough track to finish."); verify(registry).persistPoints(eq(spline.getId()), argThat(p -> p.size() == 4 && p.getLast()[2] == 1));
         assertFalse(TrackBuildAnimator.start(null, spline, null, null)); verify(displays).rebakeSpline(spline.getId());
         framework.when(VehicleFramework::getTrackDisplayManager).thenReturn(null); assertFalse(TrackBuildAnimator.start(null, spline, null, points(0))); assertTrue(TrackBuildAnimator.start(null, spline, points(10, 11), points(0, 1))); TrackBuildAnimator.tick(); TrackBuildAnimator.tick(); assertFalse(TrackBuildAnimator.isBuilding(spline.getId()));
         assertTrue(TrackBuildAnimator.start(null, spline, points(10, 11), stroke)); framework.when(VehicleFramework::getTrackRegistry).thenReturn(null); TrackBuildAnimator.tick(); TrackBuildAnimator.tick(); TrackBuildAnimator.finishAll(); assertFalse(TrackBuildAnimator.isBuilding(spline.getId()));
@@ -232,8 +233,8 @@ class TrackRuntimeCoverageTest {
             listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.GOLD_NUGGET, 1), stone, EquipmentSlot.HAND));
             listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.REDSTONE, 1), stone, EquipmentSlot.HAND)); commands.verify(() -> TrackCommands.startJunction(eq(player), any()));
             listener.onInteract(click(Action.LEFT_CLICK_BLOCK, stack(Material.REDSTONE, 1), stone, EquipmentSlot.HAND));
-            listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.REDSTONE, 1), grass, EquipmentSlot.HAND)); verify(player).sendMessage("§cClick existing track to start a junction.");
-            listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.STICK, 1), grass, EquipmentSlot.HAND)); verify(player).sendMessage("§cClick solid ground, not grass or plants.");
+            listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.REDSTONE, 1), grass, EquipmentSlot.HAND)); Said.times(1, player, "Click existing track to start a junction");
+            listener.onInteract(click(Action.RIGHT_CLICK_BLOCK, stack(Material.STICK, 1), grass, EquipmentSlot.HAND)); Said.times(1, player, "Click solid ground, not grass or plants");
             listener.onInteract(click(Action.LEFT_CLICK_BLOCK, stack(Material.GOLD_NUGGET, 1), grass, EquipmentSlot.HAND));
             commands.when(() -> TrackCommands.skipDuplicateToolUse(player)).thenReturn(true);
             for (Material tool : List.of(Material.STICK, Material.GOLD_NUGGET, Material.REDSTONE)) listener.onInteract(click(tool == Material.REDSTONE ? Action.RIGHT_CLICK_BLOCK : Action.LEFT_CLICK_BLOCK, stack(tool, 1), stone, EquipmentSlot.HAND));
@@ -276,22 +277,22 @@ class TrackRuntimeCoverageTest {
         when(vehicle.hasParent()).thenReturn(true); assertFalse(TrainTapeInteract.handle(player, vehicle)); when(vehicle.hasParent()).thenReturn(false); hand = stack(Material.STONE, 1); assertFalse(TrainTapeInteract.handle(player, vehicle));
         hand = stack(Material.IRON_NUGGET, 1);
         try (var permissions = mockStatic(Permissions.class)) {
-            when(vehicle.getOwnerData().getOwner()).thenReturn(null); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player).sendMessage("§cYou do not own this vehicle");
-            permissions.when(() -> Permissions.isAdmin(player)).thenReturn(true); when(train.isBound()).thenReturn(false); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player).sendMessage("§cThis locomotive is not on a track");
-            when(train.isBound()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player, times(2)).sendMessage("§cThis locomotive is not on a track");
+            when(vehicle.getOwnerData().getOwner()).thenReturn(null); assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(1, player, "You do not own this vehicle");
+            permissions.when(() -> Permissions.isAdmin(player)).thenReturn(true); when(train.isBound()).thenReturn(false); assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(1, player, "This locomotive is not on a track");
+            when(train.isBound()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(2, player, "This locomotive is not on a track");
             when(train.canRecordRoute()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(train).startRecording(player); assertNull(ThrottleTapeItems.read(hand));
-            when(train.isRecording()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(train).stopRecording(hand); verify(player).sendMessage("§eRecording cancelled");
+            when(train.isRecording()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(train).stopRecording(hand); Said.times(1, player, "Recording cancelled");
         }
     }
 
     @Test void installedTapesMustMatchTheTrackAndConsumeOnlyOneRecorder() {
         UUID spline = UUID.randomUUID(); ActiveVehicle vehicle = train("loco", spline); TrainHandler train = vehicle.getTrainHandler(); when(player.isSneaking()).thenReturn(true); hand = stack(Material.IRON_NUGGET, 2);
         try (var permissions = mockStatic(Permissions.class)) {
-            assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player).sendMessage("§cThis recorder has no tape");
+            assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(1, player, "This recorder has no tape");
             ThrottleTape wrong = new ThrottleTape(UUID.randomUUID().toString(), List.of(new ThrottleTape.Sample(1, 1, 40))); ThrottleTapeItems.write(hand, wrong);
-            assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player).sendMessage("§cThat tape does not match this track"); assertEquals(2, hand.getAmount());
+            assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(1, player, "That tape does not match this track"); assertEquals(2, hand.getAmount());
             ThrottleTape tape = new ThrottleTape(spline.toString(), List.of(new ThrottleTape.Sample(1, 1, 40))); ThrottleTapeItems.write(hand, tape);
-            when(train.hasInstalledTape()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player).sendMessage("§cRemove the current tape first"); assertEquals(2, hand.getAmount());
+            when(train.hasInstalledTape()).thenReturn(true); assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(1, player, "Remove the current tape first"); assertEquals(2, hand.getAmount());
             when(train.hasInstalledTape()).thenReturn(false); assertTrue(TrainTapeInteract.handle(player, vehicle)); assertEquals(1, hand.getAmount()); verify(train).setInstalledTape(argThat(value -> value != null && value.toJson().equals(tape.toJson())));
             assertTrue(TrainTapeInteract.handle(player, vehicle)); assertNull(hand);
         }
@@ -301,7 +302,7 @@ class TrackRuntimeCoverageTest {
         UUID spline = UUID.randomUUID(); ActiveVehicle vehicle = train("loco", spline); TrainHandler train = vehicle.getTrainHandler(); when(player.isSneaking()).thenReturn(true);
         ThrottleTape tape = new ThrottleTape(spline.toString(), List.of(new ThrottleTape.Sample(1, 1, 40))); when(train.getInstalledTape()).thenReturn(tape); when(train.hasInstalledTape()).thenReturn(true);
         try (var permissions = mockStatic(Permissions.class)) {
-            assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(player).sendMessage("§cCould not create a recorder item"); verify(train, never()).setInstalledTape(null);
+            assertTrue(TrainTapeInteract.handle(player, vehicle)); Said.times(1, player, "Could not create a recorder item"); verify(train, never()).setInstalledTape(null);
             ItemStack output = stack(Material.IRON_NUGGET, 4); templates.put("recorder", output); when(inventory.addItem(output)).thenReturn(new HashMap<>(Map.of(0, output)));
             assertTrue(TrainTapeInteract.handle(player, vehicle)); assertEquals(1, output.getAmount()); assertEquals(tape.toJson(), ThrottleTapeItems.read(output).toJson()); verify(train).setInstalledTape(null); verify(world).dropItemNaturally(any(), same(output));
             when(player.getWorld()).thenReturn(null); assertTrue(TrainTapeInteract.handle(player, vehicle)); verify(world, times(1)).dropItemNaturally(any(), same(output));

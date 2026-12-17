@@ -16,6 +16,7 @@ import net.tfminecraft.vehicleframework.bones.RotationLimits;
 import net.tfminecraft.vehicleframework.bones.VectorBone;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.enums.Input;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
@@ -334,7 +335,7 @@ public class WeaponMovementController{
 		if (p == null || !brokenNotice.tryAcquire(p.getUniqueId(), System.currentTimeMillis())) {
 			return;
 		}
-		p.sendMessage("§cThe " + w.getName() + "§c is broken and won't move. A mechanic needs to repair it.");
+		Texts.send(p, "weapon.broken", "weapon", Texts.name(w.getName()));
 	}
 
 	private float effectiveTurnRate() {

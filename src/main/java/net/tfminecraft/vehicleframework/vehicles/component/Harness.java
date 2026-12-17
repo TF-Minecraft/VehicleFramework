@@ -24,6 +24,7 @@ import net.tfminecraft.vehicleframework.bones.ConvertedAngle;
 import net.tfminecraft.vehicleframework.database.IncompleteComponent;
 import net.tfminecraft.vehicleframework.enums.Component;
 import net.tfminecraft.vehicleframework.enums.SeatType;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.vehicles.util.AccessPanel;
@@ -127,7 +128,7 @@ public class Harness extends VehicleComponent{
 			break;
 		}
 		if(!mounted) {
-			p.sendMessage("§cThere is no room to hitch the creature");
+			Texts.send(p, "seat.no-harness-room");
 		}
 	}
 	

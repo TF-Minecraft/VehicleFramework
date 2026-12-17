@@ -18,11 +18,13 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
+import net.tfminecraft.tlibs.feedback.Message;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.database.TrackedCar;
 import net.tfminecraft.vehicleframework.database.VehicleRepository;
 import net.tfminecraft.vehicleframework.enums.Component;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.VehicleComponent;
 import net.tfminecraft.vehicleframework.vehicles.component.propulsion.Throttle;
@@ -52,11 +54,20 @@ public final class TrainCollisionWarning {
 	private static final Map<String, Placed> PLACED = new HashMap<>();
 	private static long tick;
 
-	public record Warning(String label, double seconds) {
-		String text() {
-			// The look-ahead runs one check past the setting, so cap what it shows.
-			double shown = Math.min(seconds, Cache.trainCollisionWarningSeconds);
-			return "§c" + label + "§7: §fcollision in §e" + Math.max(1, (int) Math.ceil(shown)) + " s";
+	/** {@code train} is the {@code messages.yml} key that says which train is meant. */
+	public record Warning(String train, double seconds) {
+		/** The whole seconds shown. The look-ahead runs one check past the setting, so it is capped. */
+		int shownSeconds() {
+			return Math.max(1, (int) Math.ceil(Math.min(seconds, Cache.trainCollisionWarningSeconds)));
+		}
+
+		Message text() {
+			return Texts.get("train.collision.countdown", "train", Texts.word(train), "seconds", shownSeconds());
+		}
+
+		/** Whether both warnings read the same. */
+		boolean reads(Warning other) {
+			return other != null && train.equals(other.train) && shownSeconds() == other.shownSeconds();
 		}
 	}
 
@@ -72,6 +83,7 @@ public final class TrainCollisionWarning {
 		double seconds;
 		long nextSound;
 		long lastWarned;
+		Warning shown;
 
 		Alarm(Player player, BossBar bar) {
 			this.player = player;
@@ -170,7 +182,7 @@ public final class TrainCollisionWarning {
 			warn(warnings, a.head(), new Warning(label(first.kind()), first.seconds()));
 			// A moving train works out its own warning; a standing one cannot.
 			if (hit.head() != null && hit.mover().standing()) {
-				warn(warnings, hit.head(), new Warning("Train approaching", first.seconds()));
+				warn(warnings, hit.head(), new Warning("train.collision.approaching", first.seconds()));
 			}
 		}
 		return warnings;
@@ -230,10 +242,10 @@ public final class TrainCollisionWarning {
 
 	static String label(CollisionForecast.Kind kind) {
 		return switch (kind) {
-			case ONCOMING -> "Oncoming train";
-			case STOPPED -> "Stopped train ahead";
-			case AHEAD -> "Train ahead";
-			case BEHIND -> "Train closing from behind";
+			case ONCOMING -> "train.collision.oncoming";
+			case STOPPED -> "train.collision.stopped";
+			case AHEAD -> "train.collision.ahead";
+			case BEHIND -> "train.collision.behind";
 		};
 	}
 
@@ -400,20 +412,25 @@ public final class TrainCollisionWarning {
 			Warning warning = entry.getValue();
 			Alarm alarm = ALARMS.get(player.getUniqueId());
 			if (alarm == null) {
-				BossBar bar = Bukkit.createBossBar(warning.text(), BarColor.RED, BarStyle.SEGMENTED_10);
+				Message text = warning.text();
+				BossBar bar = Bukkit.createBossBar(text.legacy(), BarColor.RED, BarStyle.SEGMENTED_10);
 				bar.addPlayer(player);
 				alarm = new Alarm(player, bar);
+				alarm.shown = warning;
 				alarm.nextSound = tick;
 				ALARMS.put(player.getUniqueId(), alarm);
 				Long titled = TITLES.get(player.getUniqueId());
 				if (titled == null || tick - titled >= TITLE_TICKS) {
-					player.sendTitle("§c§lCollision warning", warning.text(), 0, 50, 10);
+					Texts.title(player, "train.collision.title", text.component(), 0, 50, 10);
 					TITLES.put(player.getUniqueId(), tick);
 				}
 			}
 			alarm.seconds = warning.seconds();
 			alarm.lastWarned = tick;
-			alarm.bar.setTitle(warning.text());
+			if (!warning.reads(alarm.shown)) {
+				alarm.shown = warning;
+				alarm.bar.setTitle(warning.text().legacy());
+			}
 			alarm.bar.setProgress(Math.max(0, Math.min(1, warning.seconds() / Cache.trainCollisionWarningSeconds)));
 		}
 	}

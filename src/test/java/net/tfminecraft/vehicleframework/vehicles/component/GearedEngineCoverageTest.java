@@ -32,6 +32,7 @@ import net.tfminecraft.vehicleframework.vehicles.controller.VehicleMovementContr
 import net.tfminecraft.vehicleframework.vehicles.fuel.Fuel;
 import net.tfminecraft.vehicleframework.vehicles.handlers.*;
 import net.tfminecraft.vehicleframework.vehicles.util.AccessPanel;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class GearedEngineCoverageTest {
     private final List<AutoCloseable> scopes = new ArrayList<>();
@@ -203,7 +204,7 @@ class GearedEngineCoverageTest {
         assertEquals(1, f.throttle().getCurrent());
         f.engine.start(driver);
         assertEquals(1, f.throttle().getCurrent());
-        verify(driver).sendMessage("§e[Motor] §astarted!");
+        Said.times(1, driver, "[Motor] started!");
         f.engine.stop();
         assertFalse(f.engine.isStarted());
         assertEquals(0, f.throttle().getCurrent());
@@ -233,7 +234,7 @@ class GearedEngineCoverageTest {
         Player driver = mock(Player.class);
         f.engine.start(driver);
         assertFalse(f.engine.isStarted());
-        verify(driver).sendMessage("§e[Motor] §cNo fuel!");
+        Said.times(1, driver, "[Motor] No fuel!");
         assertTrue(timers.isEmpty());
     }
 
@@ -251,11 +252,11 @@ class GearedEngineCoverageTest {
         assertFalse(engine.isStarted());
         if (customEffect) {
             timers.get(0).run();
-            verify(driver, never()).sendMessage(contains("failed"));
+            Said.times(0, driver, "failed");
             when(effect.isFinished()).thenReturn(true);
             timers.get(0).run();
         }
-        verify(driver).sendMessage("§e[Motor] §cfailed!");
+        Said.times(1, driver, "[Motor] failed!");
         assertEquals(0, engine.getGear().getThrottle().getCurrent());
         doReturn(0.).when(engine).rollStartChance();
         engine.start(mock(Player.class));

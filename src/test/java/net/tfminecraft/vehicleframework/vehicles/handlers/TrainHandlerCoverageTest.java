@@ -28,6 +28,7 @@ import net.tfminecraft.vehicleframework.database.*;
 import net.tfminecraft.vehicleframework.enums.Direction;
 import net.tfminecraft.vehicleframework.managers.VehicleManager;
 import net.tfminecraft.vehicleframework.tracks.*;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.fuel.FuelTank;
 import net.tfminecraft.vehicleframework.vehicles.component.propulsion.Throttle;
@@ -139,7 +140,7 @@ class TrainHandlerCoverageTest {
         assertSame(trailer.vehicle, engine.train.getChild());
         assertSame(engine.vehicle, trailer.vehicle.getParent());
         assertEquals(16, trailer.location[0].getZ(), 1e-9);
-        verify(driver).sendMessage("§aConnected car to train");
+        Said.times(1, driver, "Connected car to train");
         engine.train.clear();
     }
 
@@ -279,7 +280,7 @@ class TrainHandlerCoverageTest {
         tools.when(() -> TrackTools.isRecorder(hand)).thenReturn(recorderHeld);
         car.train.startRecording(player); car.train.unbind(); car.train.maybeRecordSample(20);
         assertFalse(car.train.isRecording());
-        verify(player).sendMessage("§eRecording stopped: locomotive left the route");
+        Said.times(1, player, "Recording stopped: locomotive left the route");
         if (recorderHeld) tapes.verify(() -> ThrottleTapeItems.write(eq(hand), any()));
         else assertTrue(car.train.hasInstalledTape());
     }
@@ -405,17 +406,17 @@ class TrainHandlerCoverageTest {
         bindAt(car, stem, 45); Player captain = mock(Player.class); when(car.seats.captainPlayer()).thenReturn(captain);
         car.train.holdJunction(TrackJunction.Side.RIGHT);
         assertTrue(registry.getJunction(switchAt.id).orElseThrow().thrown);
-        verify(captain).sendMessage("§eSwitch: diverge (diverge), 5 ahead");
+        Said.times(1, captain, "Switch: diverge, 5 ahead");
         car.train.holdJunction(TrackJunction.Side.RIGHT);
-        verify(captain, times(1)).sendMessage(anyString());
+        Said.total(1, captain);
         Car distant = car(false); bindAt(distant, stem, 10); Player driver = mock(Player.class);
         when(distant.seats.captainPlayer()).thenReturn(driver);
         distant.train.holdJunction(TrackJunction.Side.LEFT);
-        verify(driver).sendMessage(contains("press A/D within 10"));
-        distant.train.holdJunction(TrackJunction.Side.LEFT); verify(driver, times(1)).sendMessage(anyString());
+        Said.times(1, driver, "press A/D within 10");
+        distant.train.holdJunction(TrackJunction.Side.LEFT); Said.total(1, driver);
         Car behind = car(false); bindAt(behind, stem, 60); when(behind.seats.captainPlayer()).thenReturn(driver);
         behind.train.holdJunction(TrackJunction.Side.LEFT);
-        verify(driver).sendMessage(contains("no facing turnout"));
+        Said.times(1, driver, "no facing turnout");
     }
 
     @Test void occupiedSwitchCannotBeThrownAgainstTheOtherTrain() {
@@ -425,8 +426,8 @@ class TrainHandlerCoverageTest {
         when(car.seats.captainPlayer()).thenReturn(captain);
         car.train.holdJunction(TrackJunction.Side.RIGHT);
         assertFalse(registry.getJunction(switchAt.id).orElseThrow().thrown);
-        verify(captain).sendMessage(contains("points locked"));
-        car.train.holdJunction(TrackJunction.Side.RIGHT); verify(captain, times(1)).sendMessage(anyString());
+        Said.times(1, captain, "points locked");
+        car.train.holdJunction(TrackJunction.Side.RIGHT); Said.total(1, captain);
     }
 
     @Test void occupiedTrackQueriesIncludeLoadedCarsAndRejectMalformedSavedRows() {
@@ -502,7 +503,7 @@ class TrainHandlerCoverageTest {
         if (blockCount <= 0) verifyNoInteractions(rider);
         else {
             String message = "Blocked at 0, 64, 52" + (blockCount == 1 ? "" : " and 1 more");
-            verify(rider).sendActionBar(net.kyori.adventure.text.Component.text(message, net.kyori.adventure.text.format.NamedTextColor.RED));
+            Said.times(1, rider, message);
             highlight.verify(() -> TrainSpaceHighlight.show(rider, blocks));
         }
     }

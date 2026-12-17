@@ -77,13 +77,13 @@ public class HealthData {
 		return (int) Math.round((1-damage/health)*100);
 	}
 	
-	public String getHealthPercentageString() {
+	/** The {@code messages.yml} key that describes the remaining health. */
+	public String getHealthKey() {
 		int a = getHealthPercentage();
-		String colour = "§4";
-		if(a > 80) colour = "§2";
-		else if(a > 60) colour = "§a";
-		else if(a > 40) colour = "§e";
-		else if(a > 20) colour = "§c";
-		return "§fHealth: "+colour+a+"%";
+		if(a > 80) return "part.health.best";
+		if(a > 60) return "part.health.good";
+		if(a > 40) return "part.health.worn";
+		if(a > 20) return "part.health.poor";
+		return "part.health.critical";
 	}
 }

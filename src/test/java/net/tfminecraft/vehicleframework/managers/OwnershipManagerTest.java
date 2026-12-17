@@ -64,6 +64,8 @@ import net.tfminecraft.vehicleframework.ownership.OwnershipActions;
 import net.tfminecraft.vehicleframework.ownership.OwnershipFixture;
 import net.tfminecraft.vehicleframework.ownership.PendingActions.Kind;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
+import net.tfminecraft.vehicleframework.util.Texts;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class OwnershipManagerTest {
 	@org.junit.jupiter.api.BeforeAll
@@ -285,7 +287,7 @@ class OwnershipManagerTest {
 		when(persistence.saveLive(v)).thenReturn(false);
 		assertFalse(manager.claim(alex, v));
 		assertEquals("none", v.getOwnerData().getOwner());
-		verify(alex).sendMessage(OwnershipActions.SAVE_FAILED);
+		Said.times(1, alex, Texts.word(OwnershipActions.SAVE_FAILED));
 	}
 
 	// ── Ownership menu ──────────────────────────────────────────────────────
@@ -300,12 +302,12 @@ class OwnershipManagerTest {
 		verify(gui).ownershipGui(toggle.getView().getTopInventory(), alex, v, false);
 		v.getOwnerData().setOwner(owner(warden));
 		manager.ownershipClick(menu(alex, v, 6));
-		verify(alex).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, alex, Texts.word(OwnershipActions.NOT_OWNER));
 		assertEquals(owner(warden), v.getOwnerData().getOwner());
 		playing(alex, OwnershipFixture.session("alex", "alt", 4));
 		v.getOwnerData().setOwner(owner(kira));
 		manager.ownershipClick(menu(alex, v, 6));
-		verify(alex, times(2)).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(2, alex, Texts.word(OwnershipActions.NOT_OWNER));
 		assertEquals(owner(kira), v.getOwnerData().getOwner(), "a sibling character on the same account is a stranger");
 	}
 
@@ -318,7 +320,7 @@ class OwnershipManagerTest {
 		assertEquals("none", v.getOwnerData().getOwner());
 		assertTrue(v.getOwnerData().getWhiteList().isEmpty()); assertFalse(v.getOwnerData().isWhiteListed());
 		assertTrue(v.getOwnerData().getAccessGroups().isEmpty());
-		verify(alex).sendMessage("§7Ownership of §fCart§7 has been removed.");
+		Said.times(1, alex, "Ownership of Cart has been removed.");
 		assertEquals(OwnershipReason.CLEAR, fired(VehicleOwnershipChangeEvent.class).getFirst().getReason());
 		assertEquals("none", fired(VehicleOwnershipChangeEvent.class).getFirst().getNewOwner());
 		OwnershipFixture.mode(OwnershipIdentity.NAMES);
@@ -336,7 +338,7 @@ class OwnershipManagerTest {
 		InventoryClickEvent click = menu(alex, v, OwnershipGUIManager.VEHICLE_SLOT);
 		manager.ownershipClick(click);
 		verify(click).setCancelled(true);
-		verify(alex, never()).sendMessage(anyString());
+		Said.total(0, alex);
 		verify(alex, never()).closeInventory();
 		verify(gui, never()).ownershipGui(any(), any(), any(), anyBoolean());
 		assertTrue(events.isEmpty());
@@ -366,7 +368,7 @@ class OwnershipManagerTest {
 		assertTrue(v.getOwnerData().getAccessGroups().isEmpty());
 		verify(persistence, times(2)).saveLive(v);
 		manager.ownershipClick(menu(bystander, v, OwnershipGUIManager.groupSlot(AccessGroup.GUILD)));
-		verify(bystander).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NOT_OWNER));
 		assertTrue(v.getOwnerData().getAccessGroups().isEmpty());
 	}
 
@@ -376,7 +378,7 @@ class OwnershipManagerTest {
 		ActiveVehicle v = vehicle(owner(kira));
 		when(groups.alwaysOpen(any(), any())).thenReturn(Set.of(AccessGroup.FACTION));
 		manager.ownershipClick(menu(alex, v, OwnershipGUIManager.groupSlot(AccessGroup.FACTION)));
-		verify(alex).sendMessage("§7This vehicle always admits its faction.");
+		Said.times(1, alex, "This vehicle always admits its faction.");
 		assertTrue(v.getOwnerData().getAccessGroups().isEmpty());
 		Cache.allowWhitelist = false;
 		manager.ownershipClick(menu(alex, v, OwnershipGUIManager.groupSlot(AccessGroup.GUILD)));
@@ -393,7 +395,7 @@ class OwnershipManagerTest {
 		ActiveVehicle car = vehicle(owner(kira)), loco = vehicle(owner(bren));
 		when(car.ticketSource()).thenReturn(loco);
 		manager.ownershipClick(menu(alex, car, 8));
-		verify(alex).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, alex, Texts.word(OwnershipActions.NOT_OWNER));
 		assertFalse(loco.getOwnerData().isTicketsEnabled());
 		loco.getOwnerData().setOwner(owner(kira));
 		manager.ownershipClick(menu(alex, car, 8));
@@ -411,7 +413,7 @@ class OwnershipManagerTest {
 			return null;
 		}).when(plugins).callEvent(any(VehicleOwnershipEditCheckEvent.class));
 		manager.ownershipClick(menu(alex, v, 0));
-		verify(alex).sendMessage(OwnershipActions.NOT_ALLOWED);
+		Said.times(1, alex, Texts.word(OwnershipActions.NOT_ALLOWED));
 		assertFalse(v.getOwnerData().isWhiteListed());
 		assertTrue(fired(VehicleOwnershipChangeEvent.class).isEmpty());
 	}
@@ -424,10 +426,10 @@ class OwnershipManagerTest {
 		manager.ownershipClick(menu(staff, v, 4));
 		verify(gui).whitelistGui(null, staff, v, true);
 		manager.ownershipClick(menu(bystander, v, 4));
-		verify(bystander).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NOT_OWNER));
 		playing(bystander, null);
 		manager.ownershipClick(menu(bystander, v, 4));
-		verify(bystander).sendMessage(OwnershipActions.NEED_CHARACTER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NEED_CHARACTER));
 		verify(gui, never()).whitelistGui(null, bystander, v, true);
 	}
 
@@ -470,12 +472,12 @@ class OwnershipManagerTest {
 		VFInventoryHolder holder = new VFInventoryHolder(v.getUUID(), VFGUI.WHITELIST, v);
 		InventoryClickEvent remove = click(alex, holder, 0, item(Material.PLAYER_HEAD, crew));
 		manager.whitelistClick(remove);
-		verify(alex).sendMessage("§eRemoved §fBren§e from the whitelist.");
+		Said.times(1, alex, "Removed Bren from the whitelist.");
 		VehicleOwnershipChangeEvent pre = fired(VehicleOwnershipChangeEvent.class).getFirst();
 		assertEquals(OwnershipReason.WHITELIST_REMOVE, pre.getReason());
 		assertEquals(bren.ref(), pre.getTarget().orElseThrow()); assertEquals(crew, pre.getRawEntry().orElseThrow());
 		manager.whitelistClick(click(alex, holder, 1, item(Material.PLAYER_HEAD, "player_Old")));
-		verify(alex).sendMessage("§eRemoved §fOld§e from the whitelist.");
+		Said.times(1, alex, "Removed Old from the whitelist.");
 		assertTrue(v.getOwnerData().getWhiteList().isEmpty());
 		assertTrue(fired(VehicleOwnershipChangeEvent.class).getLast().getTarget().isEmpty());
 		manager.whitelistClick(click(alex, holder, 2, item(Material.PLAYER_HEAD, null)));
@@ -483,7 +485,7 @@ class OwnershipManagerTest {
 		verify(gui).ownershipGui(null, alex, v, true);
 		v.getOwnerData().setWhiteList(new ArrayList<>(List.of(crew)));
 		manager.whitelistClick(click(bystander, holder, 0, item(Material.PLAYER_HEAD, crew)));
-		verify(bystander).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NOT_OWNER));
 		assertEquals(List.of(crew), v.getOwnerData().getWhiteList());
 	}
 
@@ -515,7 +517,7 @@ class OwnershipManagerTest {
 		manager.ownershipClick(menu(alex, v, 2));
 		verify(gui).pickerGui(eq(alex), eq(v), anyList());
 		manager.ownershipClick(menu(bystander, v, 2));
-		verify(bystander).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NOT_OWNER));
 		Cache.allowWhitelist = false;
 		manager.ownershipClick(menu(alex, v, 2));
 		verify(gui, times(1)).pickerGui(eq(alex), eq(v), anyList());
@@ -523,14 +525,14 @@ class OwnershipManagerTest {
 		OwnershipFixture.mode(OwnershipIdentity.NAMES);
 		ActiveVehicle named = vehicle("player_Alex");
 		manager.ownershipClick(menu(alex, named, 2));
-		verify(alex).sendMessage("§aType the player name in chat to add them to the whitelist. Type §ccancel §ato abort.");
+		Said.times(1, alex, "Type the player name in chat to add them to the whitelist. Type cancel to abort.");
 		chat(alex, " Bob ");
 		assertEquals(List.of("player_Bob"), named.getOwnerData().getWhiteList());
-		verify(alex).sendMessage("§aAdded §fBob§a to the whitelist.");
+		Said.times(1, alex, "Added Bob to the whitelist.");
 		manager.ownershipClick(menu(alex, named, 2)); chat(alex, "Bob");
-		verify(alex).sendMessage("§cBob is already on the whitelist.");
+		Said.times(1, alex, "Bob is already on the whitelist.");
 		manager.ownershipClick(menu(alex, named, 2)); chat(alex, "CANCEL");
-		verify(alex).sendMessage("§cCancelled.");
+		Said.times(1, alex, "Cancelled.");
 		assertNull(fired(VehicleOwnershipChangeEvent.class).getFirst().getTarget().orElse(null));
 		assertEquals("player_Bob", fired(VehicleOwnershipChangeEvent.class).getFirst().getRawEntry().orElseThrow());
 	}
@@ -542,21 +544,21 @@ class OwnershipManagerTest {
 		v.getOwnerData().setWhiteList(new ArrayList<>(List.of(existing)));
 		WhitelistPickerHolder holder = new WhitelistPickerHolder(v, List.of(new Candidate(bren, "Masked Bren")));
 		manager.pickerClick(click(bystander, holder, 0, item(Material.PLAYER_HEAD, null)));
-		verify(bystander).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NOT_OWNER));
 		manager.pickerClick(click(alex, holder, 0, item(Material.PLAYER_HEAD, null)));
 		String entry = VehicleOwners.whitelistEntry(bren.ref(), "Masked Bren");
 		assertEquals(List.of(existing, entry), v.getOwnerData().getWhiteList());
-		verify(alex).sendMessage("§aAdded §fMasked Bren§a to the whitelist.");
+		Said.times(1, alex, "Added Masked Bren to the whitelist.");
 		verify(gui).pickerGui(eq(alex), eq(v), anyList());
 		VehicleOwnershipChangeEvent pre = fired(VehicleOwnershipChangeEvent.class).getFirst();
 		assertEquals(OwnershipReason.WHITELIST_ADD, pre.getReason()); assertEquals(bren.ref(), pre.getTarget().orElseThrow());
 		manager.pickerClick(click(alex, holder, 0, item(Material.PLAYER_HEAD, null)));
-		verify(alex).sendMessage("§cMasked Bren is already on the whitelist.");
+		Said.times(1, alex, "Masked Bren is already on the whitelist.");
 		manager.pickerClick(click(alex, holder, 7, item(Material.PAPER, null)));
 		characters.when(() -> Characters.isCurrent(bren)).thenReturn(false);
 		v.getOwnerData().setWhiteList(new ArrayList<>());
 		manager.pickerClick(click(alex, holder, 0, item(Material.PLAYER_HEAD, null)));
-		verify(alex).sendMessage("§cThat player is no longer playing the same character.");
+		Said.times(1, alex, "That player is no longer playing the same character.");
 		assertTrue(v.getOwnerData().getWhiteList().isEmpty());
 		manager.pickerClick(click(alex, holder, OwnershipGUIManager.BACK_SLOT, item(Material.BARRIER, null)));
 		verify(gui).ownershipGui(null, alex, v, true);
@@ -570,19 +572,19 @@ class OwnershipManagerTest {
 		manager.pickerClick(typed);
 		assertTrue(manager.getPending().has(alex, Kind.WHITELIST_ADD));
 		chat(alex, "Nobody");
-		String refusal = String.format(OwnershipManager.NO_SINGLE_MATCH, "Nobody");
-		verify(alex).sendMessage(refusal);
+		String refusal = Texts.word("ownership.no-single-match", "name", "Nobody");
+		Said.times(1, alex, refusal);
 		Lookup.results.addAll(List.of(info(bren, "Bren"), info(warden, "Bren")));
 		manager.pickerClick(typed); chat(alex, "Bren");
-		verify(alex).sendMessage(String.format(OwnershipManager.NO_SINGLE_MATCH, "Bren"));
+		Said.times(1, alex, Texts.word("ownership.no-single-match", "name", "Bren"));
 		Lookup.results.removeLast();
 		manager.pickerClick(typed); chat(alex, "bren");
 		assertEquals(List.of(VehicleOwners.whitelistEntry(bren.ref(), "Bren")), v.getOwnerData().getWhiteList());
 		manager.pickerClick(click(bystander, holder, OwnershipGUIManager.PICKER_TYPED_SLOT, item(Material.WRITABLE_BOOK, null)));
-		verify(bystander).sendMessage(OwnershipActions.NOT_OWNER);
+		Said.times(1, bystander, Texts.word(OwnershipActions.NOT_OWNER));
 		OwnershipFixture.lookup(String.class);
 		manager.pickerClick(typed);
-		verify(alex).sendMessage(OwnershipManager.TYPED_NAMES_OFF);
+		Said.times(1, alex, Texts.word("ownership.typed-names-off"));
 	}
 
 	@Test
@@ -591,17 +593,17 @@ class OwnershipManagerTest {
 		InventoryClickEvent typed = click(alex, new WhitelistPickerHolder(v, List.of()), OwnershipGUIManager.PICKER_TYPED_SLOT, item(Material.WRITABLE_BOOK, null));
 		manager.pickerClick(typed);
 		manager.sessionEnd(new CharacterSessionEndEvent(alex, kira, CharacterSessionEndEvent.Reason.SWITCH));
-		verify(alex).sendMessage("§cYour pending vehicle action was cancelled.");
+		Said.times(1, alex, "Your pending vehicle action was cancelled.");
 		assertFalse(manager.getPending().has(alex, Kind.WHITELIST_ADD));
 		AsyncPlayerChatEvent ignored = new AsyncPlayerChatEvent(true, alex, "Bren", new HashSet<>());
 		manager.chat(ignored); assertFalse(ignored.isCancelled());
 		manager.sessionEnd(new CharacterSessionEndEvent(alex, kira, CharacterSessionEndEvent.Reason.QUIT));
-		verify(alex, times(1)).sendMessage("§cYour pending vehicle action was cancelled.");
+		Said.times(1, alex, "Your pending vehicle action was cancelled.");
 		manager.pickerClick(typed);
 		characters.when(() -> Characters.isCurrent(kira)).thenReturn(false);
 		Lookup.results.add(info(bren, "Bren"));
 		chat(alex, "Bren");
-		verify(alex).sendMessage(OwnershipManager.SESSION_CHANGED);
+		Said.times(1, alex, Texts.word("ownership.session-changed"));
 		assertTrue(v.getOwnerData().getWhiteList().isEmpty());
 		characters.when(() -> Characters.isCurrent(kira)).thenReturn(true);
 		manager.pickerClick(typed);
@@ -626,7 +628,7 @@ class OwnershipManagerTest {
 		manager.pickerClick(typed);
 		when(vehicles.get(v.getEntity())).thenReturn(null);
 		chat(alex, "Bren");
-		verify(alex, times(3)).sendMessage(OwnershipManager.VEHICLE_GONE);
+		Said.times(3, alex, Texts.word("ownership.vehicle-gone"));
 		assertTrue(v.getOwnerData().getWhiteList().isEmpty());
 		verify(persistence, never()).saveLive(any(ActiveVehicle.class));
 		assertTrue(fired(VehicleOwnershipChangeEvent.class).isEmpty());
@@ -638,25 +640,25 @@ class OwnershipManagerTest {
 	void renamingRecordsTheSessionAndAppliesOnlyWhileItIsCurrent() {
 		ActiveVehicle v = vehicle("none");
 		manager.startRename(alex, v);
-		verify(alex).sendTitle("", "§eType the §aName §ein chat", 10, 80, 10);
+		Said.title(alex, "", "Type the name in chat", 10, 80, 10);
 		chat(alex, "Express_Cart");
 		verify(v).setName("Express Cart");
 		manager.startRename(alex, v);
 		characters.when(() -> Characters.isCurrent(kira)).thenReturn(false);
 		chat(alex, "Stolen");
-		verify(alex).sendMessage(OwnershipManager.SESSION_CHANGED);
+		Said.times(1, alex, Texts.word("ownership.session-changed"));
 		verify(v, never()).setName("Stolen");
 		playing(alex, null);
 		manager.startRename(alex, v);
-		verify(alex).sendMessage(OwnershipActions.NEED_CHARACTER);
+		Said.times(1, alex, Texts.word(OwnershipActions.NEED_CHARACTER));
 		playing(alex, kira);
 		manager.startRename(alex, v);
 		when(vehicles.get(v.getEntity())).thenReturn(null);
 		chat(alex, "Gone");
 		verify(v, never()).setName("Gone");
-		verify(alex).sendMessage(OwnershipManager.VEHICLE_GONE);
+		Said.times(1, alex, Texts.word("ownership.vehicle-gone"));
 		tasks.getFirst().run();
-		verify(alex, never()).sendMessage("§cNaming timed out.");
+		Said.times(0, alex, "Naming timed out.");
 	}
 
 	// ── Takeover ────────────────────────────────────────────────────────────
@@ -667,33 +669,33 @@ class OwnershipManagerTest {
 		v.getOwnerData().setWhiteList(new ArrayList<>(List.of("char_crew"))); v.getOwnerData().setWhiteListed(true);
 		assertFalse(manager.takeover(staff, v));
 		manager.startTakeover(staff, null);
-		verify(staff).sendMessage("§aRight-click a vehicle within 60 seconds to claim ownership.");
+		Said.times(1, staff, "Right-click a vehicle within 60 seconds to claim ownership.");
 		assertTrue(manager.takeover(staff, v));
 		assertEquals(owner(warden), v.getOwnerData().getOwner());
 		assertTrue(v.getOwnerData().getWhiteList().isEmpty());
 		VehicleOwnershipChangeEvent pre = fired(VehicleOwnershipChangeEvent.class).getFirst();
 		assertEquals(OwnershipReason.TAKEOVER, pre.getReason()); assertTrue(pre.isStaff());
 		assertEquals(warden.ref(), pre.getTarget().orElseThrow());
-		verify(staff).sendMessage("§aYou are now the owner of §eCart§a.");
+		Said.times(1, staff, "You are now the owner of Cart.");
 	}
 
 	@Test
 	void staffTakeoverOfAnUnownedVehicleIsAClaimAndCanNameAnotherCharacter() {
 		Lookup.results.add(info(bren, "Bren"));
 		manager.startTakeover(staff, "Bren");
-		verify(staff).sendMessage("§aRight-click a vehicle within 60 seconds to give it to §eBren§a.");
+		Said.times(1, staff, "Right-click a vehicle within 60 seconds to give it to Bren.");
 		ActiveVehicle v = vehicle("none");
 		assertTrue(manager.takeover(staff, v));
 		assertEquals(owner(bren), v.getOwnerData().getOwner());
 		assertEquals(OwnershipReason.CLAIM, fired(VehicleOwnershipChangeEvent.class).getFirst().getReason());
 		assertEquals(1, fired(VehicleOwnershipChangeEvent.class).size());
-		verify(staff).sendMessage("§eCart§a now belongs to §eBren§a.");
+		Said.times(1, staff, "Cart now belongs to Bren.");
 		Lookup.results.clear();
 		manager.startTakeover(staff, "Bren");
-		verify(staff).sendMessage(String.format(OwnershipManager.NO_SINGLE_MATCH, "Bren"));
+		Said.times(1, staff, Texts.word("ownership.no-single-match", "name", "Bren"));
 		OwnershipFixture.lookup(String.class);
 		manager.startTakeover(staff, "Bren");
-		verify(staff).sendMessage(OwnershipManager.TYPED_NAMES_OFF);
+		Said.times(1, staff, Texts.word("ownership.typed-names-off"));
 	}
 
 	@Test
@@ -702,29 +704,27 @@ class OwnershipManagerTest {
 		manager.startTakeover(staff, null);
 		when(staff.hasPermission("vf.admin")).thenReturn(false);
 		assertTrue(manager.takeover(staff, v));
-		verify(staff).sendMessage(OwnershipActions.NOT_ALLOWED);
+		Said.times(1, staff, Texts.word(OwnershipActions.NOT_ALLOWED));
 		when(staff.hasPermission("vf.admin")).thenReturn(true);
 		manager.startTakeover(staff, null);
 		characters.when(() -> Characters.isCurrent(warden)).thenReturn(false);
 		assertTrue(manager.takeover(staff, v));
-		verify(staff).sendMessage(OwnershipManager.SESSION_CHANGED);
+		Said.times(1, staff, Texts.word("ownership.session-changed"));
 		CharacterSession next = OwnershipFixture.session("staff", "warden", 20);
 		manager.startTakeover(staff, null);
-		assertEquals(OwnershipActions.NEED_CHARACTER, captureLast(staff));
+		assertEquals(Texts.word(OwnershipActions.NEED_CHARACTER), captureLast(staff));
 		playing(staff, next);
 		manager.startTakeover(staff, null);
 		OwnershipFixture.mode(OwnershipIdentity.DISABLED);
 		assertTrue(manager.takeover(staff, v));
-		verify(staff).sendMessage(OwnershipActions.DISABLED);
+		Said.times(1, staff, Texts.word(OwnershipActions.DISABLED));
 		assertEquals(owner(kira), v.getOwnerData().getOwner());
 		manager.startTakeover(staff, null);
-		verify(staff, times(2)).sendMessage(OwnershipActions.DISABLED);
+		Said.times(2, staff, Texts.word(OwnershipActions.DISABLED));
 	}
 
 	private String captureLast(Player player) {
-		var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-		verify(player, atLeastOnce()).sendMessage(captor.capture());
-		return captor.getValue();
+		return Said.all(player).getLast();
 	}
 
 	@Test
@@ -732,12 +732,12 @@ class OwnershipManagerTest {
 		Lookup.results.add(info(bren, "Bren of the Vale"));
 		manager.startTakeover(staff, "  Bren   of the  Vale ");
 		assertEquals("Bren of the Vale", Lookup.asked);
-		verify(staff).sendMessage("§aRight-click a vehicle within 60 seconds to give it to §eBren of the Vale§a.");
+		Said.times(1, staff, "Right-click a vehicle within 60 seconds to give it to Bren of the Vale.");
 		ActiveVehicle v = vehicle(owner(kira));
 		assertTrue(manager.takeover(staff, v));
 		assertEquals(owner(bren), v.getOwnerData().getOwner());
 		manager.startTakeover(staff, " ");
-		verify(staff).sendMessage(OwnershipManager.TAKEOVER_USAGE);
+		Said.times(1, staff, Texts.word("staff.takeover.usage"));
 	}
 
 	@Test
@@ -754,11 +754,11 @@ class OwnershipManagerTest {
 		}
 		UUID unknown = UUID.randomUUID();
 		manager.startTakeover(staff, "id:" + unknown);
-		verify(staff).sendMessage(String.format(OwnershipManager.UNKNOWN_ID, unknown));
+		Said.times(1, staff, Texts.word("staff.takeover.unknown-id", "id", unknown));
 		manager.startTakeover(staff, "id:bren");
-		verify(staff).sendMessage(String.format(OwnershipManager.NOT_AN_ID, "id:bren"));
+		Said.times(1, staff, Texts.word("staff.takeover.not-an-id", "id", "id:bren"));
 		manager.startTakeover(staff, "Bren");
-		verify(staff).sendMessage(OwnershipManager.TYPED_NAMES_OFF);
+		Said.times(1, staff, Texts.word("ownership.typed-names-off"));
 		assertFalse(manager.getPending().has(staff, Kind.TAKEOVER));
 	}
 
@@ -781,16 +781,16 @@ class OwnershipManagerTest {
 	void namesModeTakeoverUsesTheAccountNameAndRefusesTypedTargets() {
 		OwnershipFixture.mode(OwnershipIdentity.NAMES);
 		manager.startTakeover(staff, "Bren");
-		verify(staff).sendMessage(OwnershipManager.NAMES_MODE_TAKEOVER);
+		Said.times(1, staff, Texts.word("staff.takeover.names-mode"));
 		ActiveVehicle v = vehicle("player_Other");
 		manager.startTakeover(staff, null);
 		manager.takeover(staff, v);
 		assertEquals("player_Warden", v.getOwnerData().getOwner());
 		tasks.getFirst().run();
-		verify(staff, never()).sendMessage("§cTakeover expired.");
+		Said.times(0, staff, "Takeover expired.");
 		manager.startTakeover(staff, null);
 		tasks.getLast().run();
-		verify(staff).sendMessage("§cTakeover expired.");
+		Said.times(1, staff, "Takeover expired.");
 	}
 
 	@Test void conversionClearsAccessAndCanBeTakenOverOrReleased() {
@@ -812,13 +812,13 @@ class OwnershipManagerTest {
 		assertTrue(fired(VehicleOwnershipChangedEvent.class).getFirst().isSuccess());
 		assertFalse(manager.claim(alex, v));
 		manager.startServer(staff); manager.makeServer(staff, v);
-		verify(staff).sendMessage("§cThat is already a server vehicle.");
+		Said.times(1, staff, "That is already a server vehicle.");
 		manager.startTakeover(staff, null); manager.takeover(staff, v);
 		assertEquals(owner(warden), v.getOwnerData().getOwner());
 		assertEquals(OwnershipReason.TAKEOVER, fired(VehicleOwnershipChangeEvent.class).getLast().getReason());
 		v.getOwnerData().setOwner("server");
 		for (int slot : new int[]{0, 2, 4, 8, OwnershipGUIManager.FIRST_GROUP_SLOT}) manager.ownershipClick(menu(staff, v, slot));
-		verify(staff, times(5)).sendMessage(OwnershipActions.SERVER_ACCESS);
+		Said.times(5, staff, Texts.word(OwnershipActions.SERVER_ACCESS));
 		for (OwnershipReason reason : List.of(OwnershipReason.WHITELIST_ADD, OwnershipReason.WHITELIST_REMOVE,
 				OwnershipReason.WHITELIST_TOGGLE, OwnershipReason.TICKETS_TOGGLE, OwnershipReason.ALLY_ACCESS_TOGGLE)) {
 			assertEquals(Optional.of(OwnershipActions.SERVER_ACCESS), OwnershipActions.refusal(staff, v, reason));
@@ -840,16 +840,16 @@ class OwnershipManagerTest {
 	@Test void conversionRechecksActorSessionAndPermissionAndHonorsVeto() {
 		ActiveVehicle v = vehicle("none");
 		playing(staff, null); manager.startServer(staff);
-		verify(staff).sendMessage(OwnershipActions.NEED_CHARACTER);
+		Said.times(1, staff, Texts.word(OwnershipActions.NEED_CHARACTER));
 		playing(staff, warden); manager.startServer(staff);
 		when(staff.hasPermission("vf.admin")).thenReturn(false);
-		manager.makeServer(staff, v); verify(staff).sendMessage(OwnershipActions.NOT_ALLOWED);
+		manager.makeServer(staff, v); Said.times(1, staff, Texts.word(OwnershipActions.NOT_ALLOWED));
 		when(staff.hasPermission("vf.admin")).thenReturn(true);
 		manager.startServer(staff); characters.when(() -> Characters.isCurrent(warden)).thenReturn(false);
-		manager.makeServer(staff, v); verify(staff).sendMessage(OwnershipManager.SESSION_CHANGED);
+		manager.makeServer(staff, v); Said.times(1, staff, Texts.word("ownership.session-changed"));
 		characters.when(() -> Characters.isCurrent(warden)).thenReturn(true);
 		manager.startServer(staff); playing(staff, null); manager.makeServer(staff, v);
-		verify(staff, times(2)).sendMessage(OwnershipActions.NEED_CHARACTER);
+		Said.times(2, staff, Texts.word(OwnershipActions.NEED_CHARACTER));
 		playing(staff, warden); manager.startServer(staff);
 		doAnswer(call -> { if (call.getArgument(0) instanceof VehicleOwnershipChangeEvent pre) pre.setCancelled(true); return null; }).when(plugins).callEvent(any(Event.class));
 		manager.makeServer(staff, v); assertEquals("none", v.getOwnerData().getOwner());

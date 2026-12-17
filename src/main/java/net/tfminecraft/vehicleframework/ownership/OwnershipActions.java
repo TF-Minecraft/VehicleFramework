@@ -26,13 +26,14 @@ import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 public final class OwnershipActions {
 	public static final String AUTHORITY_PLUGIN = "SimpleFactions";
 
-	public static final String NEED_CHARACTER = "§cYou need an active character to do that.";
-	public static final String DISABLED = "§cVehicle ownership is turned off on this server.";
-	public static final String UNAVAILABLE = "§cVehicle ownership changes are unavailable right now.";
-	public static final String NOT_OWNER = "§cYou do not own this vehicle.";
-	public static final String NOT_ALLOWED = "§cYou cannot change that on this vehicle.";
-	public static final String SERVER_ACCESS = "§cServer vehicles have no whitelist, tickets or group access.";
-	public static final String SAVE_FAILED = "§cCould not save the change. Nothing was changed.";
+	/** {@code messages.yml} keys of the refusals. */
+	public static final String NEED_CHARACTER = "ownership.need-character";
+	public static final String DISABLED = "ownership.disabled";
+	public static final String UNAVAILABLE = "ownership.unavailable";
+	public static final String NOT_OWNER = "ownership.not-owner";
+	public static final String NOT_ALLOWED = "ownership.not-allowed";
+	public static final String SERVER_ACCESS = "ownership.server-access";
+	public static final String SAVE_FAILED = "ownership.save-failed";
 
 	private OwnershipActions() {
 	}
@@ -53,7 +54,7 @@ public final class OwnershipActions {
 		}
 	}
 
-	/** The actor, or the refusal message: ownership disabled, or no current character. */
+	/** The actor, or the key of the refusal: ownership disabled, or no current character. */
 	public static Outcome<Actor> actor(Player player) {
 		OwnershipIdentity identity = OwnershipMode.identity();
 		if (identity == OwnershipIdentity.DISABLED) {
@@ -88,8 +89,8 @@ public final class OwnershipActions {
 	}
 
 	/**
-	 * Why the player may not make this change to the vehicle (for the tickets toggle, the ticket
-	 * source), or empty if they may. Fires {@link VehicleOwnershipEditCheckEvent}.
+	 * The key of why the player may not make this change to the vehicle (for the tickets toggle, the
+	 * ticket source), or empty if they may. Fires {@link VehicleOwnershipEditCheckEvent}.
 	 */
 	public static Optional<String> refusal(Player player, ActiveVehicle vehicle, OwnershipReason reason) {
 		if (ServerVehicles.isServer(vehicle) && reason != OwnershipReason.CLEAR) {
@@ -175,7 +176,7 @@ public final class OwnershipActions {
 		}
 	}
 
-	/** A value or a refusal message. */
+	/** A value, or the {@code messages.yml} key of a refusal. */
 	public record Outcome<T>(T value, String refusal) {
 		static <T> Outcome<T> of(T value) {
 			return new Outcome<>(value, null);

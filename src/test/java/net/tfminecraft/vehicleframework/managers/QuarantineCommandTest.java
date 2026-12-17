@@ -24,6 +24,7 @@ import net.tfminecraft.vehicleframework.api.OwnershipMeta;
 import net.tfminecraft.vehicleframework.api.QuarantinedVehicle;
 import net.tfminecraft.vehicleframework.api.VehicleQuarantineSource;
 import net.tfminecraft.vehicleframework.ownership.OwnershipStore;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class QuarantineCommandTest {
 	private static final UUID STORED = UUID.fromString("11111111-2222-4333-8444-555555555555");
@@ -64,12 +65,12 @@ class QuarantineCommandTest {
 		store.when(OwnershipStore::listOwnershipMeta).thenReturn(List.of(
 				new OwnershipMeta(STORED, "cart", "Old cart", "player_Gone", Optional.empty(), Optional.empty())));
 		QuarantineCommand.list(staff);
-		verify(staff).sendMessage("§cOther could not list its quarantine; see the console.");
+		Said.times(1, staff, "Other could not list its quarantine; see the console.");
 		log.verify(() -> VFLogger.log(contains("Quarantine list from Other failed")));
-		verify(staff).sendMessage("§eQuarantined vehicles: §f2");
-		verify(staff).sendMessage("§7" + STORED + " §8cart 'Old cart' §fplayer_Gone §7- name does not round-trip");
-		verify(staff).sendMessage("§7" + MISSING + " §8(not stored) §fplayer_Lost §7- no heir");
-		verify(staff, never()).sendMessage(contains("metadata unavailable"));
+		Said.times(1, staff, "Quarantined vehicles: 2");
+		Said.times(1, staff, "" + STORED + " cart 'Old cart' player_Gone - name does not round-trip");
+		Said.times(1, staff, "" + MISSING + " (not stored) player_Lost - no heir");
+		Said.times(0, staff, "metadata unavailable");
 	}
 
 	@Test
@@ -79,8 +80,8 @@ class QuarantineCommandTest {
 		when(services.getRegistrations(VehicleQuarantineSource.class)).thenReturn(sources);
 		store.when(OwnershipStore::listOwnershipMeta).thenThrow(new IllegalStateException("SQLite is not open"));
 		QuarantineCommand.list(staff);
-		verify(staff).sendMessage("§7" + STORED + " §8(metadata unavailable) §fplayer_Gone §7- no heir");
-		verify(staff, never()).sendMessage(contains("(not stored)"));
+		Said.times(1, staff, "" + STORED + " (metadata unavailable) player_Gone - no heir");
+		Said.times(0, staff, "(not stored)");
 		log.verify(() -> VFLogger.log(contains("Could not read vehicles for the quarantine list")));
 	}
 }

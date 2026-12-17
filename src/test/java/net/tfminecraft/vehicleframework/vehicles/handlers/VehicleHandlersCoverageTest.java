@@ -46,6 +46,7 @@ import net.tfminecraft.vehicleframework.loaders.*;
 import net.tfminecraft.vehicleframework.projectiles.Fragment;
 import net.tfminecraft.vehicleframework.util.ExplosionCreator;
 import net.tfminecraft.vehicleframework.util.LightEffect;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.*;
 import net.tfminecraft.vehicleframework.vehicles.Vehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.*;
@@ -499,10 +500,10 @@ class VehicleHandlersCoverageTest {
         assertFalse(VehicleTicketInteract.handle(rider, vehicle)); when(items.getChecker().checkItemWithPath(blank, Cache.ticketItem)).thenReturn(true);
         assertFalse(VehicleTicketInteract.handle(rider, vehicle)); owner.setOwner(null); assertFalse(VehicleTicketInteract.handle(rider, vehicle));
         owner.setOwner("PLAYER_pilot"); assertTrue(VehicleTicketInteract.handle(rider, vehicle));
-        verify(rider).sendMessage("§cTickets are not enabled on this vehicle"); owner.setTicketsEnabled(true); owner.setTicketId(null);
+        Said.times(1, rider, "Tickets are not enabled on this vehicle"); owner.setTicketsEnabled(true); owner.setTicketId(null);
         assertTrue(VehicleTicketInteract.handle(rider, vehicle)); assertNull(VehicleTicketItems.readId(blank));
         owner.setTicketId("ticket-id"); assertTrue(VehicleTicketInteract.handle(rider, vehicle)); assertEquals("ticket-id", VehicleTicketItems.readId(blank));
-        assertFalse(VehicleTicketInteract.handle(rider, vehicle)); verify(rider).sendMessage("§aCreated a ticket for §eCart");
+        assertFalse(VehicleTicketInteract.handle(rider, vehicle)); Said.times(1, rider, "Created a ticket for Cart");
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})

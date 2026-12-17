@@ -2,6 +2,7 @@ package net.tfminecraft.vehicleframework.tracks;
 
 import java.util.List;
 import java.util.Locale;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackGrade {
 	private TrackGrade() {
@@ -14,7 +15,7 @@ public final class TrackGrade {
 			double desiredDegrees,
 			double maxDegrees) throws TrackLayException {
 		if (points == null || points.size() < 2) {
-			throw new TrackLayException("Need at least 2 samples to lay grade.");
+			throw new TrackLayException(Texts.get("track.refused.no-run"));
 		}
 		double max = Math.max(1.0, maxDegrees);
 		double desired = Math.min(max, Math.max(1.0, desiredDegrees));
@@ -144,15 +145,8 @@ public final class TrackGrade {
 
 	private static TrackLayException tooSteep(double actual, double max, double remain) {
 		double run = 1.0 / Math.tan(Math.toRadians(max));
-		return new TrackLayException("Slope is too steep (incline "
-				+ format(actual)
-				+ " degrees, max "
-				+ format(max)
-				+ ", about 1 in "
-				+ format(run)
-				+ "). Need about "
-				+ format(Math.max(0, remain))
-				+ " more blocks of run, or a lower end.");
+		return new TrackLayException(Texts.get("track.refused.too-steep", "degrees", format(actual),
+				"max", format(max), "run", format(run), "missing", format(Math.max(0, remain))));
 	}
 
 	private static String format(double value) {

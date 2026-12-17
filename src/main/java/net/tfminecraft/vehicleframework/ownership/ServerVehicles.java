@@ -6,6 +6,7 @@ import org.bukkit.entity.Player;
 import net.tfminecraft.vehicleframework.api.VehicleOwners;
 import net.tfminecraft.vehicleframework.events.ServerVehicleUseEvent;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 /** Server ownership is independent of player identities, whitelists, groups and tickets. */
@@ -35,7 +36,7 @@ public final class ServerVehicles {
 	/** Shared interaction refusal, also used for stale menus and pending entity mounts. */
 	public static boolean check(Player player, ActiveVehicle vehicle) {
 		if (mayAccess(player, vehicle)) return true;
-		player.sendMessage("§cThis is a server vehicle.");
+		Texts.send(player, "seat.server-vehicle");
 		return false;
 	}
 }

@@ -29,6 +29,7 @@ import net.tfminecraft.vehicleframework.enums.State;
 import net.tfminecraft.vehicleframework.enums.VehicleDeath;
 import net.tfminecraft.vehicleframework.managers.InventoryManager;
 import net.tfminecraft.vehicleframework.tracks.TrackJunction;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.*;
 import net.tfminecraft.vehicleframework.vehicles.handlers.TowHandler;
@@ -237,7 +238,7 @@ class VehicleMovementControllerCoverageTest {
         IllegalStateException error = new IllegalStateException("inventory unavailable");
         doThrow(error).when(inventory).seatSelection(null, player, vehicle, true);
         controller.input(player, Input.SEAT_SELECTION);
-        verify(player).sendMessage("An error occurred while opening inventory: inventory unavailable");
+        Said.times(1, player, "Could not open the seat menu.");
     }
 
     @Test

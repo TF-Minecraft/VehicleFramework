@@ -13,6 +13,7 @@ import org.mockito.MockedStatic;
 import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.cache.Cache;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 class TrackPersistenceCoverageTest {
     @TempDir Path directory;
@@ -225,7 +226,7 @@ class TrackPersistenceCoverageTest {
         TrackSpline stem = registry.replace(TrackSpline.fromPoints(UUID.randomUUID(),"world",false,
             List.of(new double[]{0,64,0},new double[]{0,64,20},new double[]{0,64,40},new double[]{0,64,80})));
         TrackJunction pending = registry.putJunction(new TrackJunction(UUID.randomUUID(),stem.getId(),40,-1,TrackJunction.Side.RIGHT,null));
-        doThrow(new TrackLayException("registration refused")).when(registry).putJunction(any());
+        doThrow(new TrackLayException(Texts.get("track.refused.curve"))).when(registry).putJunction(any());
         assertThrows(TrackLayException.class, () -> registry.layBranch(pending.id,"world",null,3,64,20));
         assertEquals(1, registry.all().size()); assertEquals(1,new TrackStore(directory.toFile()).loadAll().size());
         assertThrows(TrackLayException.class, () -> registry.layBranch(stem.getId(),40,-1,"world",null,3,64,20));

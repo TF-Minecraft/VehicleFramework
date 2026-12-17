@@ -9,6 +9,7 @@ import net.tfminecraft.tlibs.TLibs;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.ownership.OwnershipAccess;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.handlers.TrainHandler;
 
@@ -29,7 +30,7 @@ public final class TrainTapeInteract {
 			return false;
 		}
 		if (!canEdit(player, vehicle)) {
-			player.sendMessage("§cYou do not own this vehicle");
+			Texts.send(player, "tape.not-owner");
 			RecorderLog.interact("deny-owner", player.getName());
 			return true;
 		}
@@ -37,7 +38,7 @@ public final class TrainTapeInteract {
 			return eject(player, train);
 		}
 		if (!train.isBound()) {
-			player.sendMessage("§cThis locomotive is not on a track");
+			Texts.send(player, "tape.not-on-track");
 			RecorderLog.interact("not-bound", player.getName());
 			return true;
 		}
@@ -57,20 +58,19 @@ public final class TrainTapeInteract {
 	private static boolean toggleRecord(Player player, TrainHandler train, ItemStack hand) {
 		if (train.isRecording()) {
 			train.stopRecording(hand);
-			player.sendMessage("§eRecording cancelled");
+			Texts.send(player, "tape.cancelled");
 			RecorderLog.interact("cancel", player.getName());
 			player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 0.8f);
 			return true;
 		}
 		if (!train.canRecordRoute()) {
-			player.sendMessage("§cThis locomotive is not on a track");
+			Texts.send(player, "tape.not-on-track");
 			RecorderLog.interact("no-track", player.getName());
 			return true;
 		}
 		ThrottleTapeItems.write(hand, null);
 		train.startRecording(player);
-		player.sendMessage("§aRecording started. Drive one lap of a circuit, or out and back to this spot,"
-				+ " heading the way you set off. Stop for 2 seconds or more where it should stop.");
+		Texts.send(player, "tape.started");
 		player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1.4f);
 		return true;
 	}
@@ -78,23 +78,23 @@ public final class TrainTapeInteract {
 	private static boolean install(Player player, TrainHandler train, ItemStack hand) {
 		ThrottleTape tape = ThrottleTapeItems.read(hand);
 		if (tape == null || tape.isEmpty()) {
-			player.sendMessage("§cThis recorder has no tape");
+			Texts.send(player, "tape.no-tape");
 			RecorderLog.interact("empty-item", player.getName());
 			return true;
 		}
 		if (!tape.matchesSpline(train.getSplineId())) {
-			player.sendMessage("§cThat tape does not match this track");
+			Texts.send(player, "tape.mismatch");
 			RecorderLog.interact("mismatch", player.getName() + " tape=" + tape.getSplineId() + " spline=" + train.getSplineId());
 			return true;
 		}
 		if (train.hasInstalledTape()) {
-			player.sendMessage("§cRemove the current tape first");
+			Texts.send(player, "tape.already-loaded");
 			RecorderLog.interact("already-loaded", player.getName());
 			return true;
 		}
 		train.setInstalledTape(tape);
 		consumeOne(player.getInventory(), hand);
-		player.sendMessage("§aTape loaded");
+		Texts.send(player, "tape.loaded");
 		player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 1.2f);
 		return true;
 	}
@@ -103,7 +103,7 @@ public final class TrainTapeInteract {
 		ThrottleTape tape = train.getInstalledTape();
 		ItemStack item = TLibs.getItemAPI().getCreator().getItemFromPath(Cache.trackRecorderItem);
 		if (item == null || item.getType().isAir()) {
-			player.sendMessage("§cCould not create a recorder item");
+			Texts.send(player, "tape.no-item");
 			return true;
 		}
 		item.setAmount(1);
@@ -116,7 +116,7 @@ public final class TrainTapeInteract {
 				player.getWorld().dropItemNaturally(player.getLocation(), extra);
 			}
 		}
-		player.sendMessage("§aTape removed");
+		Texts.send(player, "tape.removed");
 		player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BIT, 1f, 0.8f);
 		return true;
 	}

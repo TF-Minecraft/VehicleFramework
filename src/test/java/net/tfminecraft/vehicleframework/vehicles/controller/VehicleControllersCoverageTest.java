@@ -29,6 +29,7 @@ import net.tfminecraft.vehicleframework.enums.Direction;
 import net.tfminecraft.vehicleframework.enums.Keybind;
 import net.tfminecraft.vehicleframework.enums.State;
 import net.tfminecraft.vehicleframework.enums.VehicleDeath;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.*;
 import net.tfminecraft.vehicleframework.vehicles.handlers.StateHandler;
@@ -326,8 +327,8 @@ class VehicleControllersCoverageTest {
         Engine engine = mock(Engine.class, RETURNS_DEEP_STUBS); Pump pump = mock(Pump.class, RETURNS_DEEP_STUBS);
         GearedEngine geared = mock(GearedEngine.class, RETURNS_DEEP_STUBS); SinkableHull hull = mock(SinkableHull.class, RETURNS_DEEP_STUBS);
         List<VehicleComponent> components = List.of(engine, pump, geared, hull); when(vehicle.getComponents()).thenReturn(components);
-        for (VehicleComponent part : components) { when(part.getAlias()).thenReturn(part.getClass().getSimpleName()); when(part.getHealthData().getHealthPercentageString()).thenReturn("HP 75%"); }
-        when(engine.isOnFire()).thenReturn(true); when(engine.getFire().getFireString()).thenReturn("Fire 10%");
+        for (VehicleComponent part : components) { when(part.getAlias()).thenReturn(part.getClass().getSimpleName()); when(part.getHealthData().getHealthKey()).thenReturn("part.health.good"); when(part.getHealthData().getHealthPercentage()).thenReturn(75); }
+        when(engine.isOnFire()).thenReturn(true); when(engine.getFire().getFireKey()).thenReturn("part.fire.small"); when(engine.getFire().getProgress()).thenReturn(10);
         when(vehicle.getComponent(Component.ENGINE)).thenReturn(engine); when(vehicle.getComponent(Component.PUMP)).thenReturn(pump);
         when(vehicle.getComponent(Component.GEARED_ENGINE)).thenReturn(geared); when(vehicle.getComponent(Component.HULL)).thenReturn(hull);
         when(engine.getThrottle().getName()).thenReturn("Throttle"); when(engine.getThrottle().getCurrent()).thenReturn(25);
@@ -344,21 +345,25 @@ class VehicleControllersCoverageTest {
         keep(mockStatic(Bukkit.class)).when(Bukkit::getScoreboardManager).thenReturn(manager);
         when(manager.getNewScoreboard()).thenReturn(board); when(board.registerNewObjective("vehicleDummy", Criteria.DUMMY, "River boat")).thenReturn(objective);
         Map<String, Integer> lines = new LinkedHashMap<>();
-        when(objective.getScore(anyString())).thenAnswer(call -> { String line = call.getArgument(0); Score score = mock(Score.class);
-            doAnswer(set -> { lines.put(line, set.getArgument(0)); return null; }).when(score).setScore(anyInt()); return score; });
+        when(objective.getScore(anyString())).thenAnswer(call -> { String[] line = {call.getArgument(0)}; Score score = mock(Score.class);
+            doAnswer(set -> { line[0] = Said.plain(set.getArgument(0)); return null; }).when(score).customName(any());
+            doAnswer(set -> { lines.put(line[0], set.getArgument(0)); return null; }).when(score).setScore(anyInt()); return score; });
         ScoreboardController controller = new ScoreboardController(vehicle); controller.scoreboard(viewer);
-        assertTrue(lines.containsKey("§fType: §eRiver Boat")); assertEquals(0, lines.get("Shell §fx4"));
-        assertTrue(lines.containsKey("§f- Fuel: §e80%")); assertTrue(lines.containsKey("§f- Power: §e3"));
-        assertTrue(lines.containsKey("§f- Gear: §eFirst")); assertTrue(lines.containsKey("§9SINKING!! §b15% §1"));
+        assertTrue(lines.containsKey("Type: River Boat")); assertEquals(0, lines.get("Shell x4"));
+        assertTrue(lines.containsKey("- Fuel: 80%")); assertTrue(lines.containsKey("- Power: 3"));
+        assertTrue(lines.containsKey("- Gear: First")); assertTrue(lines.containsKey("Sinking! 15%"));
+        assertEquals(List.of("Shell x4", "Weapon: Cannon", "Sinking! 15%", "- Health: 75%", "SinkableHull:", "- Fuel: 60%", "- Power: 40%",
+                "- Gear: First"), List.copyOf(lines.keySet()).subList(0, 8));
+        assertEquals("Small Fire: 10%", List.copyOf(lines.keySet()).get(lines.size() - 4)); assertEquals(19, lines.get("=-=-=-=-=-=-=-=-=-=-="));
         verify(objective).setDisplaySlot(DisplaySlot.SIDEBAR); verify(viewer).setScoreboard(board);
         when(vehicle.isLocomotive()).thenReturn(true);
         when(vehicle.getTrainHandler().getOverdrive().cooldownSeconds(anyLong())).thenReturn(9L); lines.clear(); controller.scoreboard(viewer);
-        assertTrue(lines.containsKey("§f- Overdrive cooldown: §e9s"));
+        assertTrue(lines.containsKey("- Overdrive cooldown: 9s"));
         when(vehicle.getTrainHandler().getOverdrive().cooldownSeconds(anyLong())).thenReturn(0L);
         when(vehicle.getTrainHandler().getOverdrive().remainingSeconds()).thenReturn(5L); lines.clear(); controller.scoreboard(viewer);
-        assertTrue(lines.containsKey("§f- Overdrive left: §e5s"));
+        assertTrue(lines.containsKey("- Overdrive left: 5s"));
         when(vehicle.getTrainHandler().getOverdrive().remainingSeconds()).thenReturn(0L); lines.clear(); controller.scoreboard(viewer);
-        assertTrue(lines.containsKey("§f- Overdrive: §aReady (W > 100%)"));
+        assertTrue(lines.containsKey("- Overdrive: Ready (W > 100%)"));
         when(viewer.getScoreboard()).thenReturn(board); controller.removeScoreboard(viewer);
         when(board.getObjective("vehicleDummy")).thenReturn(objective); controller.removeScoreboard(viewer); verify(objective).unregister();
     }

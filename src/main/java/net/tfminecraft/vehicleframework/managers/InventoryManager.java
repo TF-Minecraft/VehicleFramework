@@ -40,6 +40,9 @@ import net.tfminecraft.vehicleframework.vehicles.handlers.VehicleTicketRules;
 import net.tfminecraft.vehicleframework.vehicles.handlers.skins.VehicleSkin;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
+import net.tfminecraft.vehicleframework.data.HealthData;
+import net.tfminecraft.vehicleframework.util.Texts;
+import net.kyori.adventure.text.Component;
 
 public class InventoryManager {
 	/** Seat menu slot of the button that opens a hold reached from outside (seat: outside). */
@@ -64,9 +67,16 @@ public class InventoryManager {
 				|| (VehicleTicketRules.gated(data) && OwnershipAccess.admits(v, key)) ? hold : null;
 	}
 
-	//Seat Selector
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
 	@SuppressWarnings("deprecation")
+	private static ItemStack filler() {
+		ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+		ItemMeta fm = fill.getItemMeta();
+		fm.setDisplayName("§8 ");
+		fill.setItemMeta(fm);
+		return fill;
+	}
+
+	//Seat Selector
 	public void seatSelection(Inventory i, Player p, ActiveVehicle v, boolean open) {
 		VehicleIcon icon = v.getIcon();
 		Container hold = outsideHold(p, v);
@@ -75,7 +85,7 @@ public class InventoryManager {
 		int firstControl = hold != null ? HOLD_SLOT : icon == null ? 25 : 24;
 		int size = Math.max(27, ((v.getSeatHandler().getSeats().size() + 27 - firstControl + 8) / 9) * 9);
 		if(open || i.getSize() < size) {
-			i = VehicleFramework.plugin.getServer().createInventory(new VFInventoryHolder(v.getUUID(), VFGUI.SEAT_SELECTION), size, "§7Select Seat");
+			i = VehicleFramework.plugin.getServer().createInventory(new VFInventoryHolder(v.getUUID(), VFGUI.SEAT_SELECTION), size, Texts.menuTitle("menu.seats.title"));
 			open = true;
 		}
 		i.clear();
@@ -95,11 +105,7 @@ public class InventoryManager {
 		int slotn = 0;
 		while(slotn < i.getSize()) {
 			if(i.getItem(slotn) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slotn, fill);
+				i.setItem(slotn, filler());
 			}
 			slotn++;
 		}
@@ -108,7 +114,6 @@ public class InventoryManager {
 		}
 	}
 	
-	@SuppressWarnings("deprecation")
 	private ItemStack getSeatItem(ActiveVehicle v, Seat s) {
 		ItemStack i = new ItemStack(Material.GREEN_CONCRETE, 1);
 		if(s.getType().equals(SeatType.ENTITY)) {
@@ -121,75 +126,51 @@ public class InventoryManager {
 			}
 		}
 		ItemMeta m = i.getItemMeta();
-		if(s.isOccupied()) {
-			m.setDisplayName("§e"+Text.capitalize(new String(s.getBone())).replace("_", " "));
-		} else {
-			m.setDisplayName("§a"+Text.capitalize(new String(s.getBone())).replace("_", " "));
-		}
+		List<Component> lines = Texts.lines(s.isOccupied() ? "menu.seats.taken" : "menu.seats.free",
+				"seat", Text.capitalize(new String(s.getBone())).replace("_", " "));
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_seat_id");
 		m.getPersistentDataContainer().set(key, PersistentDataType.STRING, s.getBone());
-		List<String> lore = new ArrayList<>();
-		lore.add("§7Type: §e"+Text.capitalize(s.getType().toString().toLowerCase()));
+		lines.addAll(Texts.lines("menu.seats.seat", "type", Text.capitalize(s.getType().toString().toLowerCase())));
 		if(s.getType().equals(SeatType.ENTITY)) {
 			if(s.isOccupied()) {
-				lore.add("§7Passenger: §e"+Text.capitalize(s.getEntity().getType().name().toLowerCase().replace("_", " ")));
-				lore.add("");
-				lore.add("§cClick to dismount the passenger");
+				lines.addAll(Texts.lines("menu.seats.passenger",
+						"creature", Text.capitalize(s.getEntity().getType().name().toLowerCase().replace("_", " "))));
 			} else {
-				lore.add("");
-				lore.add("§aClick to choose a passenger to seat here");
+				lines.addAll(Texts.lines("menu.seats.no-passenger"));
 			}
 		}
 		if(v.hasContainers()) {
 			Container c = v.getContainerHandler().getBySeat(s.getBone());
 			if(c != null) {
-				lore.add("");
-				lore.add("§7Storage: §f"+c.getName());
+				lines.addAll(Texts.lines("menu.seats.storage", "storage", Texts.name(c.getName())));
 			}
 		}
-		m.setLore(lore);
+		Texts.describe(m, lines);
 		i.setItemMeta(m);
 		return i;
 	}
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
+	@SuppressWarnings("deprecation") // The name is kept as it is stored.
 	private ItemStack createVehicleInfo(ActiveVehicle v, VehicleIcon icon) {
 		ItemStack i = icon.createItem();
 		ItemMeta m = i.getItemMeta();
 		m.setDisplayName(v.getName());
-		List<String> lore = new ArrayList<>();
-		lore.add("§7Type: §e"+Text.capitalize(v.getId().replace("_", " ")));
-		m.setLore(lore);
+		m.lore(Texts.lines("menu.seats.vehicle", "type", Text.capitalize(v.getId().replace("_", " "))));
 		i.setItemMeta(m);
 		return i;
 	}
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	private ItemStack createHoldButton(Container hold) {
-		ItemStack i = new ItemStack(Material.CHEST, 1);
-		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§e" + hold.getName().replaceAll("§.", ""));
-		m.setLore(List.of("§7Click to open"));
-		i.setItemMeta(m);
-		return i;
+		return Texts.icon(new ItemStack(Material.CHEST, 1),
+				Texts.lines("menu.seats.hold", "storage", hold.getName().replaceAll("§.", "")));
 	}
 
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	private ItemStack createDismountButton() {
-		ItemStack i = new ItemStack(Material.BARRIER, 1);
-		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§cDismount");
-		i.setItemMeta(m);
-		return i;
+		return Texts.icon(new ItemStack(Material.BARRIER, 1), Texts.lines("menu.seats.dismount"));
 	}
 	
 	//Repair Window
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	public void repairWindow(Inventory i, Player p, ActiveVehicle v, boolean open, String tool) {
 		if(open) {
-			i = VehicleFramework.plugin.getServer().createInventory(new VFInventoryHolder(v.getUUID(), VFGUI.REPAIR), 27, "§7Repair Vehicle");
+			i = VehicleFramework.plugin.getServer().createInventory(new VFInventoryHolder(v.getUUID(), VFGUI.REPAIR), 27, Texts.menuTitle("menu.repair.title"));
 		}
 		if(v != null) {
 			List<Integer> locked = Arrays.asList(8, 17);
@@ -210,11 +191,7 @@ public class InventoryManager {
 		int slotn = 0;
 		while(slotn < i.getSize()) {
 			if(i.getItem(slotn) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slotn, fill);
+				i.setItem(slotn, filler());
 			}
 			slotn++;
 		}
@@ -222,57 +199,36 @@ public class InventoryManager {
 			p.openInventory(i);
 		}
 	}
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	private ItemStack getRepairItem(String tool) {
 		ItemStack i = new ItemStack(Material.IRON_SHOVEL, 1);
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§7Repair Tool");
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_tool_type");
 		m.getPersistentDataContainer().set(key, PersistentDataType.STRING, "repair");
-		List<String> lore = new ArrayList<>();
-		if(tool.equalsIgnoreCase("repair")) {
-			lore.add("§aSelected");
+		boolean selected = tool.equalsIgnoreCase("repair");
+		if(selected) {
 			m.addEnchant(Enchantment.UNBREAKING, 1, true);
 			m.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-		} else {
-			lore.add("§eClick to Select");
 		}
-		
-		lore.add("§7Used to repair damage to components");
-		lore.add(" ");
-		lore.add("§fClick on components to repair them");
-		
-		m.setLore(lore);
+		Texts.describe(m, Texts.lines("menu.repair.tool",
+				"chosen", Texts.part(selected ? "menu.repair.selected" : "menu.repair.select")));
 		i.setItemMeta(m);
 		return i;
 	}
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	private ItemStack getWaterItem(String tool) {
 		ItemStack i = new ItemStack(Material.WATER_BUCKET, 1);
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§7Water Bucket");
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_tool_type");
 		m.getPersistentDataContainer().set(key, PersistentDataType.STRING, "water");
-		List<String> lore = new ArrayList<>();
-		if(tool.equalsIgnoreCase("water")) {
-			lore.add("§aSelected");
+		boolean selected = tool.equalsIgnoreCase("water");
+		if(selected) {
 			m.addEnchant(Enchantment.UNBREAKING, 1, true);
 			m.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-		} else {
-			lore.add("§eClick to Select");
 		}
-		
-		lore.add("§7Used to put out fires");
-		lore.add(" ");
-		lore.add("§fClick on components to put out fires");
-		
-		m.setLore(lore);
+		Texts.describe(m, Texts.lines("menu.repair.water",
+				"chosen", Texts.part(selected ? "menu.repair.selected" : "menu.repair.select")));
 		i.setItemMeta(m);
 		return i;
 	}
-	@SuppressWarnings("deprecation")
 	private ItemStack getComponentItem(ActiveVehicle v, VehicleComponent c) {
 		ItemStack i = new ItemStack(Material.GREEN_CONCRETE, 1);
 		String type = "none";
@@ -302,48 +258,44 @@ public class InventoryManager {
 			type = c.getType().toString().toLowerCase();
 		}
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName("§7"+Text.capitalize(new String(type)));
+		List<Component> lines = Texts.lines("menu.repair.part", "part", Text.capitalize(new String(type)));
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_component_type");
 		m.getPersistentDataContainer().set(key, PersistentDataType.STRING, type);
-		List<String> lore = new ArrayList<>();
-		lore.add(c.getHealthData().getHealthPercentageString());
+		addHealth(lines, c.getHealthData());
 		if(c.isOnFire()) {
-			lore.add(" ");
-			lore.add(c.getFire().getFireString());
+			lines.add(Component.empty());
+			lines.addAll(Texts.lines(c.getFire().getFireKey(), "percent", c.getFire().getProgress()));
 		}
-		if(c.getHealthData().isUnderRepair()) {
-			lore.add(" ");
-			lore.add("§aRepairing: §e"+c.getHealthData().getRepairString());
-		}
-		m.setLore(lore);
+		addRepair(lines, c.getHealthData());
+		Texts.describe(m, lines);
 		i.setItemMeta(m);
 		return i;
 	}
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
+	@SuppressWarnings("deprecation") // The name is kept as it is configured.
 	private ItemStack getWeaponItem(ActiveWeapon w) {
 		ItemStack i = new ItemStack(Material.IRON_BLOCK, 1);
 		ItemMeta m = i.getItemMeta();
-		m.setDisplayName(w.getName());
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_weapon_repair_type");
 		m.getPersistentDataContainer().set(key, PersistentDataType.STRING, w.getId());
-		List<String> lore = new ArrayList<>();
-		lore.add(w.getHealthData().getHealthPercentageString());
-		if(w.getHealthData().isUnderRepair()) {
-			lore.add(" ");
-			lore.add("§aRepairing: §e"+w.getHealthData().getRepairString());
-		}
-		m.setLore(lore);
+		m.setDisplayName(w.getName());
+		List<Component> lore = new ArrayList<>();
+		addHealth(lore, w.getHealthData());
+		addRepair(lore, w.getHealthData());
+		m.lore(lore);
 		i.setItemMeta(m);
 		return i;
 	}
+	private static void addHealth(List<Component> lines, HealthData health) {
+		lines.addAll(Texts.lines(health.getHealthKey(), "percent", health.getHealthPercentage()));
+	}
+	private static void addRepair(List<Component> lines, HealthData health) {
+		if(health.isUnderRepair()) lines.addAll(Texts.lines("menu.repair.repairing", "time", health.getRepairString()));
+	}
 	
 	//Skin Selector
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	public void skinSelection(Inventory i, Player p, ActiveVehicle v, boolean open) {
 		if(open) {
-			i = VehicleFramework.plugin.getServer().createInventory(new VFInventoryHolder(v.getUUID(), VFGUI.SKIN_SELECTION), 27, "§7Select Skin");
+			i = VehicleFramework.plugin.getServer().createInventory(new VFInventoryHolder(v.getUUID(), VFGUI.SKIN_SELECTION), 27, Texts.menuTitle("menu.skins.title"));
 		} else {
 			// The list depends on the viewer and the current skin, so a refresh can be shorter.
 			i.clear();
@@ -372,11 +324,7 @@ public class InventoryManager {
 		int slotn = 0;
 		while(slotn < i.getSize()) {
 			if(i.getItem(slotn) == null) {
-				ItemStack fill = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-				ItemMeta fm = fill.getItemMeta();
-				fm.setDisplayName("§8 ");
-				fill.setItemMeta(fm);
-				i.setItem(slotn, fill);
+				i.setItem(slotn, filler());
 			}
 			slotn++;
 		}
@@ -385,8 +333,6 @@ public class InventoryManager {
 		}
 	}
 		
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
 	private ItemStack getSkinItem(VehicleSkin s, String active, VehicleIcon icon) {
 		boolean current = s.getId().equalsIgnoreCase(active);
 		ItemStack i;
@@ -396,18 +342,13 @@ public class InventoryManager {
 			i = new ItemStack(current ? Material.YELLOW_CONCRETE : Material.GREEN_CONCRETE, 1);
 		}
 		ItemMeta m = i.getItemMeta();
-		if(current) {
-			m.setDisplayName("§e"+s.getName());
-		} else {
-			m.setDisplayName("§a"+s.getName());
-		}
+		List<Component> lines = Texts.lines(current ? "menu.skins.current" : "menu.skins.available", "skin", Texts.name(s.getName()));
 		if(current && icon != null) {
 			m.addEnchant(Enchantment.UNBREAKING, 1, true);
 			m.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-			List<String> lore = new ArrayList<>();
-			lore.add("§eCurrent skin");
-			m.setLore(lore);
+			lines.addAll(Texts.lines("menu.skins.current-note"));
 		}
+		Texts.describe(m, lines);
 		NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_skin_id");
 		m.getPersistentDataContainer().set(key, PersistentDataType.STRING, s.getId());
 		i.setItemMeta(m);
