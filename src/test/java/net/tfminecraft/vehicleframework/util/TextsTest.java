@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -18,12 +20,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -94,6 +99,24 @@ class TextsTest {
 	@Test
 	void everyTextCanBeUsed() {
 		assertFalse(Texts.hasProblems());
+	}
+
+	@Test
+	void readingABrokenFileAgainKeepsTheServersTexts(@TempDir Path folder) throws IOException {
+		Plugin plugin = mock(Plugin.class);
+		when(plugin.getName()).thenReturn("VehicleFramework");
+		when(plugin.getDataFolder()).thenReturn(folder.toFile());
+		when(plugin.getLogger()).thenReturn(Logger.getLogger("texts"));
+		when(plugin.getResource(anyString())).thenAnswer(
+				call -> TextsTest.class.getResourceAsStream("/" + call.getArgument(0)));
+		Files.writeString(folder.resolve("messages.yml"), "rail-repaired: \"Mended.\"\n");
+		Texts.load(plugin);
+		assertEquals("Mended.", Texts.word("rail-repaired"));
+		assertFalse(Texts.hasProblems());
+		Files.writeString(folder.resolve("messages.yml"), "rail-repaired: [\"");
+		Texts.load(plugin);
+		assertEquals("Mended.", Texts.word("rail-repaired"));
+		assertTrue(Texts.hasProblems());
 	}
 
 	@Test

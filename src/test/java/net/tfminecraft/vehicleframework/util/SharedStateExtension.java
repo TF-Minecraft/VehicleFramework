@@ -21,6 +21,7 @@ public class SharedStateExtension implements BeforeEachCallback, AfterEachCallba
 	@Override
 	public void afterEach(ExtensionContext context) {
 		LogFileWriter.flush();
+		Texts.unload();
 		Said.stop();
 	}
 }

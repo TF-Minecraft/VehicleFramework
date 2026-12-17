@@ -31,13 +31,25 @@ public final class Texts {
 	private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
 
 	private static volatile PluginMessages messages = PluginMessages.bundled(VehicleFramework.class);
+	private static Plugin owner;
 
 	private Texts() {
 	}
 
-	/** Reads the server's file. */
-	public static void load(Plugin plugin) {
+	/** Reads the server's file. Reading it again keeps the old texts if it is broken. */
+	public static synchronized void load(Plugin plugin) {
+		if (plugin == owner) {
+			messages.reload();
+			return;
+		}
 		messages = PluginMessages.load(plugin);
+		owner = plugin;
+	}
+
+	/** Back to the copy in the jar; for tests. */
+	static synchronized void unload() {
+		messages = PluginMessages.bundled(VehicleFramework.class);
+		owner = null;
 	}
 
 	/** Whether the server's file is broken or holds texts that cannot be used; the log lists them. */
