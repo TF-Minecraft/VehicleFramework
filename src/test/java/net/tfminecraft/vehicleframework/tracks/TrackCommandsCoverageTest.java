@@ -21,6 +21,8 @@ import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.managers.VehicleManager;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
+import net.tfminecraft.vehicleframework.util.Said;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 class TrackCommandsCoverageTest {
@@ -32,7 +34,6 @@ class TrackCommandsCoverageTest {
     private final World world = mock(World.class);
     private final Player player = mock(Player.class);
     private final Map<UUID, TrackSpline> tracks = new LinkedHashMap<>();
-    private final List<String> messages = new ArrayList<>();
     private MockedStatic<VehicleFramework> framework;
     private MockedStatic<Permissions> permissions;
     private MockedStatic<TrackSupport> support;
@@ -84,7 +85,6 @@ class TrackCommandsCoverageTest {
         when(player.getWorld()).thenReturn(world);
         when(player.getLocation()).thenAnswer(call -> start());
         when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
-        doAnswer(call -> { messages.add(call.getArgument(0)); return null; }).when(player).sendMessage(anyString());
         when(registry.get(any(UUID.class))).thenAnswer(call -> Optional.ofNullable(tracks.get(call.getArgument(0))));
         when(registry.inWorld(anyString())).thenAnswer(call -> tracks.values().stream()
                 .filter(s -> s.getWorld().equals(call.getArgument(0))).toList());
@@ -169,7 +169,7 @@ class TrackCommandsCoverageTest {
         System.arraycopy(args, 0, full, 1, args.length);
         return TrackCommands.handle(player, full);
     }
-    private boolean said(String part) { return messages.stream().anyMatch(message -> message.contains(part)); }
+    private boolean said(String part) { return Said.all(player).stream().anyMatch(message -> message.contains(part)); }
     private void lays(TrackLayResult result) throws TrackLayException {
         when(registry.lay(anyString(), any(World.class), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyInt())).thenReturn(result);
     }
@@ -224,18 +224,18 @@ class TrackCommandsCoverageTest {
     void checksPermissionAndPlayerRequirementBeforeDispatch() {
         permissions.when(() -> Permissions.isAdmin(player)).thenReturn(false);
         assertTrue(command("list"));
-        assertTrue(said("No permission"));
+        assertTrue(said("You do not have access"));
         verifyNoInteractions(registry);
         CommandSender console = mock(CommandSender.class);
         assertTrue(TrackCommands.handle(console, new String[] {"track", "list"}));
-        verify(console).sendMessage("§cOnly players can use track commands.");
+        Said.times(1, console, "Only players can use this command.");
     }
 
     @Test
     void givesUsageAndSupportsConsoleResyncWithOrWithoutDisplayService() {
         assertTrue(command());
         assertTrue(command("unrecognized"));
-        assertEquals(2, messages.stream().filter(m -> m.contains("/vf track start")).count());
+        assertEquals(2, Said.all(player).stream().filter(m -> m.contains("/vf track start")).count());
         CommandSender console = mock(CommandSender.class);
         assertTrue(TrackCommands.handle(console, new String[] {"track", "ReSyNc"}));
         verify(displays).startRailResync(console);
@@ -250,10 +250,10 @@ class TrackCommandsCoverageTest {
         assertTrue(said("No tracks"));
         TrackSpline rail = rail();
         assertTrue(command("list"));
-        assertTrue(said("§bTracks:"));
-        assertTrue(said(rail.getId() + " §7samples=3 length=12.0"));
+        assertTrue(said("Tracks:"));
+        assertTrue(said(rail.getId() + " samples=3 length=12.0"));
         assertTrue(command("info", rail.getId().toString()));
-        assertTrue(said("§bTrack " + rail.getId()));
+        assertTrue(said("Track " + rail.getId()));
         assertTrue(said("samples=3 length=12.0 loop=false"));
         nearby(rail);
         assertTrue(command("info"));
@@ -266,7 +266,7 @@ class TrackCommandsCoverageTest {
         assertTrue(command("info", "not-a-uuid"));
         assertTrue(command("particles", UUID.randomUUID().toString()));
         assertTrue(command("clearance", "not-a-uuid"));
-        assertEquals(4, messages.stream().filter(m -> m.contains("No track nearby (8 blocks) or unknown id")).count());
+        assertEquals(4, Said.all(player).stream().filter(m -> m.contains("No track nearby (8 blocks) or unknown id")).count());
     }
 
     @Test
@@ -304,8 +304,8 @@ class TrackCommandsCoverageTest {
         assertTrue(command("clearance", rail.getId().toString()));
         assertTrue(said("7 blocks in the way"));
         assertTrue(said("Outlined the nearest 4"));
-        assertEquals(5, messages.stream().filter(m -> m.contains("blocks from")).count());
-        assertTrue(messages.get(1).contains("2 blocks from 1, 65, 1 (0 to 2 along the track)"));
+        assertEquals(5, Said.all(player).stream().filter(m -> m.contains("blocks from")).count());
+        assertTrue(Said.all(player).get(1).contains("2 blocks from 1, 65, 1 (0 to 2 along the track)"));
         assertTrue(said("and 1 smaller stretches"));
     }
 
@@ -386,23 +386,24 @@ class TrackCommandsCoverageTest {
 
     @Test
     void refusedLayHighlightsBlockingCoordinateAndPreventsImmediateRetry() throws Exception {
-        refuses(new TrackLayException("Wall in the way", 8, 65, 12));
+        refuses(new TrackLayException(
+                Texts.refusal("track.refused.block", "block", "wall", "x", 8, "y", 65, "z", 12), 8, 65, 12));
         TrackAnchorSession.setStart(player, start());
         TrackCommands.markEnd(player, end());
-        assertTrue(said("Wall in the way"));
+        assertTrue(said("Cannot lay track: wall in the way at 8, 65, 12"));
         highlights.verify(() -> TrainSpaceHighlight.show(player, List.of(new TrainBlockCollision.Obstruction(8, 65, 12, 0))));
         TrackCommands.markEnd(player, end());
         TrackCommands.startJunction(player, start());
-        verify(player, times(2)).sendActionBar(any(Component.class));
+        Said.times(2, player, "before laying again");
         verify(registry, times(1)).lay(anyString(), any(World.class), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyInt());
         assertNotNull(TrackAnchorSession.getStart(player));
     }
 
     @Test
     void refusedLayWithoutCoordinateStillReportsError() throws Exception {
-        refuses(new TrackLayException("Too tight a curve"));
+        refuses(new TrackLayException(Texts.refusal("track.refused.curve")));
         TrackCommands.finish(player, start(), end());
-        assertTrue(said("Too tight a curve"));
+        assertTrue(said("can't curve onto that line"));
         highlights.verifyNoInteractions();
     }
 
@@ -411,7 +412,7 @@ class TrackCommandsCoverageTest {
         TrackCommands.startJunction(player, null);
         TrackCommands.startJunction(player, new Location(null, 0, 0, 0));
         TrackCommands.startJunction(player, start());
-        assertEquals(3, messages.size());
+        assertEquals(3, Said.all(player).size());
         TrackSpline rail = rail();
         nearby(rail);
         TrackAnchorSession.setStart(player, start());
@@ -432,13 +433,13 @@ class TrackCommandsCoverageTest {
         TrackSpline rail = rail();
         nearby(rail);
         List<TrainBlockCollision.Obstruction> blocked = List.of(new TrainBlockCollision.Obstruction(8, 65, 14, 6));
-        TrackLayException error = new TrackLayException("Train space blocked", blocked);
+        TrackLayException error = new TrackLayException(Texts.refusal("track.refused.no-run"), blocked);
         doThrow(error).when(registry).ensureFrogClear(eq(rail), anyDouble(), isNull());
         TrackCommands.startJunction(player, start());
         assertNull(TrackJunctionSession.get(player));
-        assertTrue(said("Train space blocked"));
+        assertTrue(said("Need at least 2 samples"));
         highlights.verify(() -> TrainSpaceHighlight.show(player, blocked));
-        log.verify(() -> TrackLog.layFail("Train space blocked", error));
+        log.verify(() -> TrackLog.layFail("Need at least 2 samples to lay grade.", error));
     }
 
     @Test
@@ -468,10 +469,10 @@ class TrackCommandsCoverageTest {
         verifyNoInteractions(displays);
         support.when(() -> TrackSupport.firstSitY(world, 8, 64, 20)).thenReturn(64d);
         when(registry.layTurnout(stem.getId(), 6, 1, "world", world, 8, 64.25, 20, 10_000))
-                .thenThrow(new TrackLayException("Branch too long"));
+                .thenThrow(new TrackLayException(Texts.refusal("track.refused.junction-length", "blocks", 64)));
         TrackCommands.markEnd(player, end());
         assertNotNull(TrackJunctionSession.get(player));
-        assertTrue(said("Branch too long"));
+        assertTrue(said("at most 64 blocks long"));
     }
 
     @Test
@@ -677,7 +678,7 @@ class TrackCommandsCoverageTest {
     void trainBindingAndUnbindingRequireNearbyTrain() {
         assertTrue(command("bind"));
         assertTrue(command("unbind"));
-        assertEquals(2, messages.stream().filter(m -> m.contains("No train")).count());
+        assertEquals(2, Said.all(player).stream().filter(m -> m.contains("No train")).count());
     }
 
     @Test

@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.enums.VehicleDeath;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.propulsion.Throttle;
 import net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler;
@@ -127,7 +128,7 @@ class TrainCollisionTest {
 		verify(mover.panel).setSpeed(0);
 		verify(parked.panel, never()).setSpeed(0);
 		verify(world).playSound(any(Location.class), eq(TrainCollision.BUMP_SOUND), anyFloat(), anyFloat());
-		verify(captain).sendMessage(anyString());
+		Said.total(1, captain);
 	}
 
 	@Test
@@ -143,7 +144,7 @@ class TrainCollisionTest {
 		TrainCollision.tick(List.of(mover.v, parked.v));
 
 		verify(mover.panel, times(2)).setSpeed(0);
-		verify(captain, times(1)).sendMessage(anyString());
+		Said.total(1, captain);
 	}
 
 	@Test

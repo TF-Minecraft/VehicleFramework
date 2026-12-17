@@ -10,6 +10,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 
 import net.tfminecraft.vehicleframework.cache.Cache;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackClearance {
 	public static final double OVERLAP_HORIZ = 1.0;
@@ -78,8 +79,8 @@ public final class TrackClearance {
 					Block block = world.getBlockAt(x, y, z);
 					if (TrackSupport.blocksRail(block, p[1])) {
 						String name = block.getType().name().toLowerCase(Locale.US);
-						throw withTrainSpace(world, points, new TrackLayException(
-								"Cannot lay track: " + name + " in the way at " + x + ", " + y + ", " + z + ".",
+						throw withTrainSpace(world, points, new TrackLayException(Texts.refusal("track.refused.block",
+								"block", name, "x", x, "y", y, "z", z),
 								x, y, z));
 					}
 				}
@@ -101,12 +102,10 @@ public final class TrackClearance {
 		}
 		TrainBlockCollision.Obstruction first = inWay.get(0);
 		String name = world.getBlockAt(first.x(), first.y(), first.z()).getType().name().toLowerCase(Locale.US);
-		String more = inWay.size() == 1 ? "" : " and " + (inWay.size() - 1) + " more";
-		throw new TrackLayException(
-				"Cannot lay track: trains need " + format(Cache.trainClearanceWidth) + " wide by "
-						+ format(Cache.trainClearanceHeight) + " high above the rail. " + name + " at "
-						+ first.x() + ", " + first.y() + ", " + first.z() + more + " in the way.",
-				inWay);
+		throw new TrackLayException(Texts.refusal(
+				inWay.size() == 1 ? "track.refused.train-space" : "track.refused.train-space-more",
+				"width", format(Cache.trainClearanceWidth), "height", format(Cache.trainClearanceHeight),
+				"block", name, "x", first.x(), "y", first.y(), "z", first.z(), "count", inWay.size() - 1), inWay);
 	}
 
 	/**
@@ -128,12 +127,10 @@ public final class TrackClearance {
 		if (inWay.size() == 1) {
 			return refused;
 		}
-		String message = refused.getMessage();
-		if (message.endsWith(".")) {
-			message = message.substring(0, message.length() - 1);
-		}
-		return new TrackLayException(message + ", and " + (inWay.size() - 1)
-				+ " more blocks in the way of trains.", inWay);
+		int more = inWay.size() - 1;
+		return new TrackLayException(new Texts.Refusal(
+				Texts.get("track.refused.and-more", "reason", refused.message().component(), "count", more),
+				Texts.shipped("track.refused.and-more", "reason", refused.getMessage(), "count", more)), inWay);
 	}
 
 	static String format(double value) {
@@ -170,8 +167,7 @@ public final class TrackClearance {
 					int x = (int) Math.floor(p[0]);
 					int y = (int) Math.floor(p[1]);
 					int z = (int) Math.floor(p[2]);
-					throw new TrackLayException(
-							"Cannot lay track: another track in the way at " + x + ", " + y + ", " + z + ".",
+					throw new TrackLayException(Texts.refusal("track.refused.other-track", "x", x, "y", y, "z", z),
 							x, y, z);
 				}
 			}
@@ -213,8 +209,8 @@ public final class TrackClearance {
 				Block above = world.getBlockAt(x, y0 + 1, z);
 				if (TrackSupport.sitY(above) != null && TrackSupport.sitY(above) > sit + 1e-4) {
 					String name = at.getType().name().toLowerCase(Locale.US);
-					throw new TrackLayException(
-							"Cannot lay track: " + name + " in the way at " + x + ", " + y0 + ", " + z + ".",
+					throw new TrackLayException(Texts.refusal("track.refused.block",
+							"block", name, "x", x, "y", y0, "z", z),
 							x, y0, z);
 				}
 				stepUp = true;

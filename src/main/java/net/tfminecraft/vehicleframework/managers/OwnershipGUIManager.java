@@ -1,6 +1,5 @@
 package net.tfminecraft.vehicleframework.managers;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -30,6 +29,8 @@ import net.tfminecraft.vehicleframework.permissions.Permissions;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
+import net.tfminecraft.vehicleframework.util.Texts;
+import net.kyori.adventure.text.Component;
 
 public class OwnershipGUIManager {
     public static final int PICKER_TYPED_SLOT = 25;
@@ -55,12 +56,10 @@ public class OwnershipGUIManager {
 
     // ── Ownership Settings GUI ──────────────────────────────────────────────
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     public void ownershipGui(Inventory i, Player p, ActiveVehicle v, boolean open) {
         if (open) {
             i = VehicleFramework.plugin.getServer().createInventory(
-                new VFInventoryHolder(v.getUUID(), VFGUI.OWNERSHIP, v), 27, "§7Ownership Settings");
+                new VFInventoryHolder(v.getUUID(), VFGUI.OWNERSHIP, v), 27, Texts.menuTitle("menu.ownership.title"));
         }
 
         // Buttons the player may not use are hidden; each click checks again.
@@ -108,12 +107,10 @@ public class OwnershipGUIManager {
 
     // ── Whitelist GUI ────────────────────────────────────────────────────────
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     public void whitelistGui(Inventory i, Player p, ActiveVehicle v, boolean open) {
         if (open) {
             i = VehicleFramework.plugin.getServer().createInventory(
-                new VFInventoryHolder(v.getUUID(), VFGUI.WHITELIST, v), 27, "§7Whitelist");
+                new VFInventoryHolder(v.getUUID(), VFGUI.WHITELIST, v), 27, Texts.menuTitle("menu.whitelist.title"));
         }
 
         i.clear();
@@ -136,20 +133,18 @@ public class OwnershipGUIManager {
 
     // ── Nearby-player picker (characters mode) ──────────────────────────────
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     public void pickerGui(Player p, ActiveVehicle v, List<WhitelistPickerHolder.Candidate> candidates) {
         WhitelistPickerHolder holder = new WhitelistPickerHolder(v, candidates.subList(0, Math.min(candidates.size(), PICKER_TYPED_SLOT)));
-        Inventory i = VehicleFramework.plugin.getServer().createInventory(holder, 27, "§7Add to Whitelist");
+        Inventory i = VehicleFramework.plugin.getServer().createInventory(holder, 27, Texts.menuTitle("menu.add.title"));
         int slot = 0;
         for (WhitelistPickerHolder.Candidate candidate : holder.getCandidates()) {
             i.setItem(slot++, createCandidate(candidate.name()));
         }
         if (holder.getCandidates().isEmpty()) {
-            i.setItem(13, createInfo(Material.PAPER, "§7Nobody nearby", "§7Players within 16 blocks or aboard show here"));
+            i.setItem(13, button(Material.PAPER, "menu.add.nobody"));
         }
         if (CharacterLookup.typedNamesAvailable()) {
-            i.setItem(PICKER_TYPED_SLOT, createInfo(Material.WRITABLE_BOOK, "§aType a Name", "§7Click, then type a character name in chat"));
+            i.setItem(PICKER_TYPED_SLOT, button(Material.WRITABLE_BOOK, "menu.add.typed"));
         }
         i.setItem(BACK_SLOT, createBackButton());
         fillGlass(i);
@@ -158,184 +153,79 @@ public class OwnershipGUIManager {
 
     // ── Seat-selection ownership button (shown to the owner) ─────────────────
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     public ItemStack createOwnershipButton() {
-        ItemStack i = new ItemStack(Material.GOLDEN_HELMET);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName("§6Ownership Settings");
-        List<String> lore = new ArrayList<>();
-        lore.add("§7Click to manage ownership");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return button(Material.GOLDEN_HELMET, "menu.seats.ownership");
     }
 
     // ── Private helpers ──────────────────────────────────────────────────────
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createToggleWhitelistButton(boolean enabled) {
-        ItemStack i = new ItemStack(enabled ? Material.LIME_DYE : Material.GRAY_DYE);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName(enabled ? "§aWhitelisting: ON" : "§7Whitelisting: OFF");
-        List<String> lore = new ArrayList<>();
-        lore.add("§7When enabled only whitelisted players can enter");
-        lore.add("");
-        lore.add("§eClick to toggle");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return toggle(enabled, "menu.ownership.whitelist-");
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createAddToWhitelistButton() {
-        ItemStack i = new ItemStack(Material.WRITABLE_BOOK);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName("§aAdd to Whitelist");
-        List<String> lore = new ArrayList<>();
-        lore.add(OwnershipMode.characters() ? "§7Click to pick a nearby player" : "§7Click, then type a player name in chat");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return button(Material.WRITABLE_BOOK,
+                OwnershipMode.characters() ? "menu.ownership.add-nearby" : "menu.ownership.add-typed");
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createViewWhitelistButton(int count) {
-        ItemStack i = new ItemStack(Material.CHEST);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName("§eView Whitelist");
-        List<String> lore = new ArrayList<>();
-        lore.add("§7Players on whitelist: §f" + count);
-        lore.add("§7Click to manage whitelist");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return button(Material.CHEST, "menu.ownership.view", "count", count);
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createToggleTicketsButton(boolean enabled) {
-        ItemStack i = new ItemStack(enabled ? Material.LIME_DYE : Material.GRAY_DYE);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName(enabled ? "§aTickets: ON" : "§7Tickets: OFF");
-        List<String> lore = new ArrayList<>();
-        lore.add("§7When enabled, passenger seats need a ticket");
-        lore.add("§7A ticket never opens the other seats");
-        lore.add("§7Owner right-clicks with the ticket item to mint");
-        lore.add("");
-        lore.add("§eClick to toggle");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return toggle(enabled, "menu.ownership.tickets-");
     }
 
     /** The menu name of a group switch. */
     public static String groupLabel(AccessGroup group) {
-        return switch (group) {
-            case FACTION -> "Faction";
-            case GUILD -> "Guild";
-            case ALLY -> "Allies";
-            case VASSAL -> "Vassals";
-        };
+        return Texts.word("menu.ownership.group." + id(group));
     }
 
-    private static String groupMembers(AccessGroup group, Optional<String> name) {
+    private static String id(AccessGroup group) {
+        return group.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Component groupMembers(AccessGroup group, Optional<String> name) {
         if (name.isEmpty()) {
-            return group == AccessGroup.GUILD ? "§7The owner is not in a guild" : "§7The owner is not in a faction";
+            return Texts.part(group == AccessGroup.GUILD ? "menu.ownership.no-guild" : "menu.ownership.no-faction");
         }
-        return switch (group) {
-            case FACTION, GUILD -> "§7Members of §f" + name.get() + "§7 may board";
-            case ALLY -> "§7Factions allied with §f" + name.get() + "§7 may board";
-            case VASSAL -> "§7Direct vassals of §f" + name.get() + "§7 may board";
-        };
+        return Texts.part("menu.ownership.members." + id(group), "name", name.get());
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createGroupButton(AccessGroup group, boolean enabled, boolean fixed, Optional<String> name) {
-        ItemStack i = new ItemStack(enabled ? Material.LIME_DYE : Material.GRAY_DYE);
-        ItemMeta m = i.getItemMeta();
-        String state = fixed ? "ALWAYS ON" : enabled ? "ON" : "OFF";
-        m.setDisplayName((enabled ? "§a" : "§7") + groupLabel(group) + ": " + state);
-        List<String> lore = new ArrayList<>();
-        lore.add(groupMembers(group, name));
-        lore.add("§7Counts only while whitelisting is on");
-        lore.add("");
-        lore.add(fixed ? "§7This vehicle always admits its " + groupLabel(group).toLowerCase(Locale.ROOT) : "§eClick to toggle");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        String label = groupLabel(group);
+        return button(enabled ? Material.LIME_DYE : Material.GRAY_DYE,
+                fixed ? "menu.ownership.group-always" : enabled ? "menu.ownership.group-on" : "menu.ownership.group-off",
+                "group", label, "its", label.toLowerCase(Locale.ROOT), "members", groupMembers(group, name));
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createRemoveOwnershipButton() {
-        ItemStack i = new ItemStack(Material.BARRIER);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName("§cRemove Ownership");
-        List<String> lore = new ArrayList<>();
-        lore.add("§7Resets the owner of this vehicle to none");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return button(Material.BARRIER, "menu.ownership.remove");
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createWhitelistEntry(String storedName) {
-        ItemStack i = new ItemStack(Material.PLAYER_HEAD);
-        ItemMeta m = i.getItemMeta();
-        String display = storedName.startsWith("player_") ? storedName.substring(7) : storedName;
-        m.setDisplayName("§e" + display);
-        List<String> lore = new ArrayList<>();
-        lore.add("§cClick to remove from whitelist");
-        m.setLore(lore);
-        NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_whitelist_entry");
-        m.getPersistentDataContainer().set(key, PersistentDataType.STRING, storedName);
-        i.setItemMeta(m);
-        return i;
+        return entry(storedName, Texts.lines("menu.whitelist.entry", "name", OwnerNames.legacy(storedName)));
     }
 
     // Character entries show the name captured when added; anything else no longer grants access.
-    @SuppressWarnings("deprecation")
     private ItemStack createCharacterEntry(String storedName, boolean staff) {
-        ItemStack i = new ItemStack(Material.PLAYER_HEAD);
-        ItemMeta m = i.getItemMeta();
-        List<String> lore = new ArrayList<>();
-        java.util.Optional<WhitelistEntry> entry = VehicleOwners.parseWhitelistEntry(storedName);
-        if (entry.isPresent()) {
-            m.setDisplayName("§e" + entry.get().name());
-            if (staff) lore.add("§7Account: §f" + OwnerNames.account(entry.get().character().ownerId()));
-        } else {
-            m.setDisplayName("§8" + OwnerNames.legacy(storedName));
-            lore.add("§7Old entry: no longer grants access");
+        Optional<WhitelistEntry> entry = VehicleOwners.parseWhitelistEntry(storedName);
+        if (entry.isEmpty()) {
+            return entry(storedName, Texts.lines("menu.whitelist.entry-old", "name", OwnerNames.legacy(storedName)));
         }
-        lore.add("§cClick to remove from whitelist");
-        m.setLore(lore);
-        NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_whitelist_entry");
-        m.getPersistentDataContainer().set(key, PersistentDataType.STRING, storedName);
-        i.setItemMeta(m);
-        return i;
+        String name = entry.get().name();
+        return entry(storedName, staff
+                ? Texts.lines("menu.whitelist.entry-staff", "name", name,
+                        "account", OwnerNames.account(entry.get().character().ownerId()))
+                : Texts.lines("menu.whitelist.entry", "name", name));
     }
 
     // Picker heads never carry the account's skin.
-    @SuppressWarnings("deprecation")
     private ItemStack createCandidate(String name) {
-        ItemStack i = new ItemStack(Material.PLAYER_HEAD);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName("§e" + name);
-        List<String> lore = new ArrayList<>();
-        lore.add("§aClick to add to the whitelist");
-        m.setLore(lore);
-        i.setItemMeta(m);
-        return i;
+        return button(Material.PLAYER_HEAD, "menu.add.candidate", "name", name);
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings("deprecation") // The name is kept as it is stored.
     private ItemStack createVehicleInfo(ActiveVehicle v) {
         ItemStack i = v.getIcon().createItem();
         ItemMeta m = i.getItemMeta();
@@ -345,32 +235,32 @@ public class OwnershipGUIManager {
     }
 
     private ItemStack createOwnerInfo(String owner, boolean staff) {
-        return createInfo(Material.NAME_TAG, "§7Owner: §f" + OwnerNames.owner(owner, staff), null);
+        return button(Material.NAME_TAG, "menu.ownership.owner", "owner", OwnerNames.owner(owner, staff));
     }
 
-    @SuppressWarnings("deprecation")
-    private ItemStack createInfo(Material material, String title, String line) {
-        ItemStack i = new ItemStack(material);
+    private static ItemStack button(Material material, String key, Object... values) {
+        return Texts.icon(new ItemStack(material), Texts.lines(key, values));
+    }
+
+    private static ItemStack toggle(boolean enabled, String key) {
+        return button(enabled ? Material.LIME_DYE : Material.GRAY_DYE, key + (enabled ? "on" : "off"));
+    }
+
+    /** A whitelist head that carries its stored entry. */
+    private static ItemStack entry(String storedName, List<Component> lines) {
+        ItemStack i = new ItemStack(Material.PLAYER_HEAD);
         ItemMeta m = i.getItemMeta();
-        m.setDisplayName(title);
-        List<String> lore = new ArrayList<>();
-        if (line != null) lore.add(line);
-        m.setLore(lore);
+        Texts.describe(m, lines);
+        NamespacedKey key = new NamespacedKey(VehicleFramework.plugin, "vf_whitelist_entry");
+        m.getPersistentDataContainer().set(key, PersistentDataType.STRING, storedName);
         i.setItemMeta(m);
         return i;
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     private ItemStack createBackButton() {
-        ItemStack i = new ItemStack(Material.BARRIER);
-        ItemMeta m = i.getItemMeta();
-        m.setDisplayName("§7Back");
-        i.setItemMeta(m);
-        return i;
+        return Texts.icon(new ItemStack(Material.BARRIER), List.of(Texts.button("back")));
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
     @SuppressWarnings("deprecation")
     private void fillGlass(Inventory i) {
         for (int s = 0; s < i.getSize(); s++) {

@@ -9,6 +9,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackToolListener implements Listener {
 
@@ -45,7 +46,7 @@ public final class TrackToolListener implements Listener {
 		Location at = clickLocation(player, block);
 		if (junction) {
 			if (at == null) {
-				player.sendMessage("§cClick existing track to start a junction.");
+				Texts.send(player, "track.not-track");
 				return;
 			}
 			if (action == Action.RIGHT_CLICK_BLOCK) {
@@ -57,7 +58,7 @@ public final class TrackToolListener implements Listener {
 		}
 		if (at == null) {
 			if (layer) {
-				player.sendMessage("§cClick solid ground, not grass or plants.");
+				Texts.send(player, "track.not-ground");
 			}
 			return;
 		}

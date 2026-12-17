@@ -11,6 +11,7 @@ import java.util.logging.*;
 import net.tfminecraft.vehicleframework.bones.ConvertedAngle;
 import net.tfminecraft.vehicleframework.projectiles.ProjectilesCoverageTest.Rig;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
+import net.tfminecraft.vehicleframework.util.Texts;
 import org.bukkit.Location;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,8 +37,8 @@ class TrackLoggingCoverageTest {
       log.call("layOk", null, "none");
       log.call("layOk", spline, "straight");
       log.call("layFail", "too short", null);
-      log.call("layFail", "shape", new TrackLayException("shape"));
-      log.call("layFail", "blocked", new TrackLayException("blocked", 1, 64, 2));
+      log.call("layFail", "shape", new TrackLayException(Texts.refusal("track.refused.curve")));
+      log.call("layFail", "blocked", new TrackLayException(Texts.refusal("track.refused.curve"), 1, 64, 2));
       log.call("dig", "alex", null);
       log.call("dig", "alex", DigResult.none());
       log.call("dig", "alex", DigResult.deleted(id));

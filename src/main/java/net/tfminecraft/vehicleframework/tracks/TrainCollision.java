@@ -17,6 +17,7 @@ import org.bukkit.util.Vector;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.database.PersistenceLog;
 import net.tfminecraft.vehicleframework.enums.VehicleDeath;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 /**
@@ -146,7 +147,7 @@ public final class TrainCollision {
 		entity.getWorld().playSound(entity.getLocation(), BUMP_SOUND, 0.6f, 0.6f);
 		Player captain = head.getSeatHandler() == null ? null : head.getSeatHandler().captainPlayer();
 		if (captain != null) {
-			captain.sendMessage("§eYour train bumped into another and stopped.");
+			Texts.send(captain, "train.bumped");
 		}
 	}
 

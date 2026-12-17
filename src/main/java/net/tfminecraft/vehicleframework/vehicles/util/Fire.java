@@ -33,11 +33,9 @@ public class Fire {
 		if(progress < 0) progress = 0;
 	}
 	
-	public String getFireString() {
-		String info = "§eSmall Fire: §6";
-		if(progress > 70) info = "§4Massive Fire!!: §6";
-		else if(progress > 40) info = "§cWidespread Fire!: §6";
-
-		return info+progress+"%";
+	/** The {@code messages.yml} key that describes the fire. */
+	public String getFireKey() {
+		if(progress > 70) return "part.fire.massive";
+		return progress > 40 ? "part.fire.large" : "part.fire.small";
 	}
 }

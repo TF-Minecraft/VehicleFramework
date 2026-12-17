@@ -37,6 +37,8 @@ import net.tfminecraft.vehicleframework.events.VehicleOwnershipEditCheckEvent;
 import net.tfminecraft.vehicleframework.managers.inventory.WhitelistPickerHolder;
 import net.tfminecraft.vehicleframework.ownership.OwnershipActions;
 import net.tfminecraft.vehicleframework.ownership.OwnershipFixture;
+import net.tfminecraft.vehicleframework.util.Texts;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class CommandAndOwnershipCoverageTest {
     private final List<AutoCloseable> scopes = new ArrayList<>();
@@ -71,7 +73,7 @@ class CommandAndOwnershipCoverageTest {
         framework = keep(mockStatic(VehicleFramework.class)); framework.when(VehicleFramework::getVehicleManager).thenReturn(vehicles);
         framework.when(VehicleFramework::getInstance).thenReturn(plugin);
         when(vehicle.getUUID()).thenReturn("vehicle-id"); when(vehicle.getOwnerData()).thenReturn(owner); when(vehicle.ticketSource()).thenReturn(vehicle);
-        when(server.createInventory(any(InventoryHolder.class), anyInt(), anyString())).thenAnswer(call -> {
+        when(server.createInventory(any(InventoryHolder.class), anyInt(), any(net.kyori.adventure.text.Component.class))).thenAnswer(call -> {
             Inventory menu = inventory(call.getArgument(1), call.getArgument(0)); menus.add(menu); return menu;
         });
         keep(mockConstruction(ItemStack.class, (item, context) -> configure(item, (Material) context.arguments().get(0))));
@@ -116,7 +118,7 @@ class CommandAndOwnershipCoverageTest {
     @Test void commandsRespectNamePermissionAndUnknownArguments() {
         when(command.getName()).thenReturn("other"); assertFalse(run(player, "reload"));
         when(command.getName()).thenReturn("VF"); assertTrue(run(player, "spawn", "cart"));
-        verify(player).sendMessage("§cYou do not have access to this command!"); verifyNoInteractions(vehicles);
+        Said.times(1, player, "You do not have access to this command!"); verifyNoInteractions(vehicles);
         when(player.hasPermission("vehicleframework.spawn")).thenReturn(true);
         assertTrue(run(player, "reload")); verify(plugin, never()).reload();
         when(player.hasPermission("vf.admin")).thenReturn(true); assertFalse(run(player, "unknown"));
@@ -130,34 +132,34 @@ class CommandAndOwnershipCoverageTest {
     }
 
     @Test void keybindsReportTheCurrentVehicleStateAndSkipUnboundActions() {
-        assertFalse(run(player, "keybinds")); verify(player).sendMessage("§cYou are not in a vehicle");
+        assertFalse(run(player, "keybinds")); Said.times(1, player, "You are not in a vehicle");
         when(vehicles.getByPassenger(player)).thenReturn(vehicle);
         VehicleState state = mock(VehicleState.class, RETURNS_DEEP_STUBS); when(vehicle.getCurrentState()).thenReturn(state);
         when(state.getType()).thenReturn(State.GROUND);
         when(state.getInputHandler().getMappings()).thenReturn(new HashMap<>(Map.of(Keybind.W, Input.THROTTLE_UP, Keybind.S, Input.NONE)));
-        assertTrue(run(player, "keybinds")); verify(player).sendMessage("§bKeybinds for state: §aGround");
-        verify(player).sendMessage("§eW §f-> §aSpeed Up"); verify(player, never()).sendMessage("§eS §f-> §aNone");
+        assertTrue(run(player, "keybinds")); Said.times(1, player, "Keybinds for state: Ground");
+        Said.times(1, player, "W - Speed Up"); Said.times(0, player, "S - None");
     }
 
     @Test void ownedVehicleListShowsLoadedCoordinatesAndUnknownStoredLocations() {
-        assertTrue(run(player, "findvehicles")); verify(player).sendMessage("§7You do not own any vehicles.");
+        assertTrue(run(player, "findvehicles")); Said.times(1, player, "You do not own any vehicles.");
         OwnedVehicleSummary loaded = mock(OwnedVehicleSummary.class), stored = mock(OwnedVehicleSummary.class), lostWorld = mock(OwnedVehicleSummary.class);
         when(loaded.getName()).thenReturn("Cart"); when(loaded.getLocation()).thenReturn(Optional.of(new Location(world, 10, 64, -12)));
         when(stored.getName()).thenReturn("Stored"); when(stored.getLocation()).thenReturn(Optional.empty());
         when(lostWorld.getName()).thenReturn("Lost"); when(lostWorld.getLocation()).thenReturn(Optional.of(new Location(null, 0, 64, 0)));
         when(vehicles.listOwnedVehicles("player_Alex")).thenReturn(List.of(loaded, stored, lostWorld));
-        assertTrue(run(player, "findvehicles")); verify(player).sendMessage("§eCart §7- §fworld 10, 64, -12");
-        verify(player).sendMessage("§eStored §7- §7location unknown (stored)"); verify(player).sendMessage("§eLost §7- §7location unknown (stored)");
+        assertTrue(run(player, "findvehicles")); Said.times(1, player, "Cart - world 10, 64, -12");
+        Said.times(1, player, "Stored - location unknown (stored)"); Said.times(1, player, "Lost - location unknown (stored)");
         CommandSender console = mock(CommandSender.class); assertTrue(run(console, "findvehicles"));
-        verify(console).sendMessage("§cOnly players can use this command.");
+        Said.times(1, console, "Only players can use this command.");
     }
 
     @Test void spawnKillAmmoTakeoverAndReloadReachTheirAuthorizedActions() {
         when(player.hasPermission("vf.admin")).thenReturn(true); assertTrue(run(player, "spawn", "cart"));
         verify(vehicles).spawn(player.getLocation(), "cart"); assertTrue(run(player, "kill", "invalid"));
-        verify(player).sendMessage("§cPlease enter a valid number for the radius.");
+        Said.times(1, player, "Please enter a valid number for the radius.");
         when(vehicles.kill(player, player.getLocation(), 20)).thenReturn(3); assertTrue(run(player, "kill", "20"));
-        verify(player).sendMessage("§a[VehicleFramework] §e§aKilled 3 entities within 20 blocks.");
+        Said.times(1, player, "Killed 3 entities within 20 blocks.");
         ItemAPI api = mock(ItemAPI.class, RETURNS_DEEP_STUBS); keep(mockStatic(TLibs.class)).when(TLibs::getItemAPI).thenReturn(api);
         YamlConfiguration config = new YamlConfiguration(); config.set("input", "custom.shell");
         AmmunitionLoader.get().put("shell", new Ammunition("shell", config)); ItemStack shell = mock(ItemStack.class);
@@ -165,7 +167,7 @@ class CommandAndOwnershipCoverageTest {
         assertTrue(run(player, "ammo")); verify(shell).setAmount(64); verify(player.getInventory()).addItem(shell);
         assertTrue(run(player, "takeover")); verify(vehicles).startTakeover(player);
         assertTrue(run(player, "reload")); verify(plugin).reload();
-        verify(player).sendMessage("§a[VehicleFramework] §eReload complete!");
+        Said.times(1, player, "Reload complete!");
         CommandSender console = mock(CommandSender.class); when(console.hasPermission("vf.admin")).thenReturn(true);
         assertTrue(run(console, "reload")); verify(plugin, times(2)).reload();
     }
@@ -174,9 +176,9 @@ class CommandAndOwnershipCoverageTest {
         when(player.hasPermission("vf.admin")).thenReturn(true);
         when(plugin.loadPlayerSkins()).thenReturn(new PlayerSkinLoader.Result(3, 0, false),
                 new PlayerSkinLoader.Result(2, 1, false), new PlayerSkinLoader.Result(0, 0, true));
-        assertTrue(run(player, "skins", "reload")); verify(player).sendMessage("§aLoaded 3 player skin(s).");
-        assertTrue(run(player, "skins", "reload")); verify(player).sendMessage("§aLoaded 2 player skin(s), skipped 1 (see log).");
-        assertTrue(run(player, "skins", "reload")); verify(player).sendMessage("§cCould not read player-skins.yml; kept the loaded player skins.");
+        assertTrue(run(player, "skins", "reload")); Said.times(1, player, "Loaded 3 player skin(s).");
+        assertTrue(run(player, "skins", "reload")); Said.times(1, player, "Loaded 2 player skin(s), skipped 1 (see log).");
+        assertTrue(run(player, "skins", "reload")); Said.times(1, player, "Could not read player-skins.yml; kept the loaded player skins.");
         verify(plugin, never()).reload();
         assertFalse(run(player, "skins")); assertFalse(run(player, "skins", "other"));
     }
@@ -195,22 +197,22 @@ class CommandAndOwnershipCoverageTest {
         when(locomotive.getOwnerData()).thenReturn(trainOwner); when(vehicle.ticketSource()).thenReturn(locomotive);
         ownership.ownershipGui(null, player, vehicle, true); Inventory menu = menus.get(0);
         assertEquals(enabled ? Material.LIME_DYE : Material.GRAY_DYE, menu.getItem(0).getType());
-        assertEquals(enabled ? "§aTickets: ON" : "§7Tickets: OFF", menu.getItem(8).getItemMeta().getDisplayName());
+        assertEquals(enabled ? "Tickets: ON" : "Tickets: OFF", menu.getItem(8).getItemMeta().getDisplayName());
         assertEquals(Material.WRITABLE_BOOK, menu.getItem(2).getType()); assertEquals(Material.BARRIER, menu.getItem(6).getType());
-        assertTrue(menu.getItem(4).getItemMeta().getLore().contains("§7Players on whitelist: §f2"));
+        assertTrue(menu.getItem(4).getItemMeta().getLore().contains("Players on whitelist: 2"));
         assertEquals(VFGUI.OWNERSHIP, ((VFInventoryHolder) menu.getHolder()).getType());
         assertSame(vehicle, ((VFInventoryHolder) menu.getHolder()).getVehicle().orElseThrow()); verify(player).openInventory(menu);
         ItemStack button = ownership.createOwnershipButton(); assertEquals(Material.GOLDEN_HELMET, button.getType());
-        assertEquals("§6Ownership Settings", button.getItemMeta().getDisplayName());
+        assertEquals("Ownership Settings", button.getItemMeta().getDisplayName());
     }
 
     @Test void whitelistMenuStoresOriginalNamesReservesBackButtonAndClearsRemovedEntries() {
         List<String> names = new ArrayList<>(List.of("player_Alex", "staff"));
         for (int i = 2; i < 30; i++) names.add("player_" + i); owner.setWhiteList(names);
         ownership.whitelistGui(null, player, vehicle, true); Inventory menu = menus.get(0);
-        assertEquals("§eAlex", menu.getItem(0).getItemMeta().getDisplayName()); assertEquals("§estaff", menu.getItem(1).getItemMeta().getDisplayName());
+        assertEquals("Alex", menu.getItem(0).getItemMeta().getDisplayName()); assertEquals("staff", menu.getItem(1).getItemMeta().getDisplayName());
         assertEquals("player_Alex", menu.getItem(0).getItemMeta().getPersistentDataContainer().get(new NamespacedKey("vehicleframework", "vf_whitelist_entry"), PersistentDataType.STRING));
-        assertEquals(Material.PLAYER_HEAD, menu.getItem(25).getType()); assertEquals("§7Back", menu.getItem(26).getItemMeta().getDisplayName());
+        assertEquals(Material.PLAYER_HEAD, menu.getItem(25).getType()); assertEquals("Back", menu.getItem(26).getItemMeta().getDisplayName());
         assertEquals(VFGUI.WHITELIST, ((VFInventoryHolder) menu.getHolder()).getType());
         owner.setWhiteList(List.of()); ownership.whitelistGui(menu, player, vehicle, false);
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, menu.getItem(0).getType()); verify(player).openInventory(menu);
@@ -299,11 +301,11 @@ class CommandAndOwnershipCoverageTest {
         charactersMode();
         ownership.ownershipGui(null, player, vehicle, true); Inventory menu = menus.get(0);
         for (int slot : new int[]{0, 2, 4, 6, 8}) assertNotEquals(Material.GRAY_STAINED_GLASS_PANE, menu.getItem(slot).getType(), "slot " + slot);
-        assertEquals("§7Owner: §fKira", menu.getItem(OwnershipGUIManager.OWNER_SLOT).getItemMeta().getDisplayName());
-        assertEquals(List.of("§7Click to pick a nearby player"), menu.getItem(2).getItemMeta().getLore());
+        assertEquals("Owner: Kira", menu.getItem(OwnershipGUIManager.OWNER_SLOT).getItemMeta().getDisplayName());
+        assertEquals(List.of("Click to pick a nearby player"), menu.getItem(2).getItemMeta().getLore());
         when(player.hasPermission("vf.admin")).thenReturn(true);
         ownership.ownershipGui(menu, player, vehicle, false);
-        assertEquals("§7Owner: §fKira (Steve)", menu.getItem(OwnershipGUIManager.OWNER_SLOT).getItemMeta().getDisplayName());
+        assertEquals("Owner: Kira (Steve)", menu.getItem(OwnershipGUIManager.OWNER_SLOT).getItemMeta().getDisplayName());
     }
 
     @Test void groupSwitchesShowTheOwnersGroupsAndAFixedFactionAsAlwaysOn() {
@@ -321,23 +323,23 @@ class CommandAndOwnershipCoverageTest {
         owner.toggleAccessGroup(AccessGroup.ALLY);
         Inventory menu = inventory(27, null); ownership.ownershipGui(menu, player, vehicle, false);
         ItemStack faction = menu.getItem(OwnershipGUIManager.groupSlot(AccessGroup.FACTION));
-        assertEquals(Material.LIME_DYE, faction.getType()); assertEquals("§aFaction: ALWAYS ON", faction.getItemMeta().getDisplayName());
-        assertEquals(List.of("§7Members of §fThe Bog§7 may board", "§7Counts only while whitelisting is on", "",
-                "§7This vehicle always admits its faction"), faction.getItemMeta().getLore());
+        assertEquals(Material.LIME_DYE, faction.getType()); assertEquals("Faction: ALWAYS ON", faction.getItemMeta().getDisplayName());
+        assertEquals(List.of("Members of The Bog may board", "Counts only while whitelisting is on", "",
+                "This vehicle always admits its faction"), faction.getItemMeta().getLore());
         ItemStack guild = menu.getItem(12);
-        assertEquals("§7Guild: OFF", guild.getItemMeta().getDisplayName());
-        assertEquals("§7Members of §fSmiths§7 may board", guild.getItemMeta().getLore().getFirst());
-        assertEquals("§eClick to toggle", guild.getItemMeta().getLore().getLast());
+        assertEquals("Guild: OFF", guild.getItemMeta().getDisplayName());
+        assertEquals("Members of Smiths may board", guild.getItemMeta().getLore().getFirst());
+        assertEquals("Click to toggle", guild.getItemMeta().getLore().getLast());
         ItemStack allies = menu.getItem(14);
-        assertEquals(Material.LIME_DYE, allies.getType()); assertEquals("§aAllies: ON", allies.getItemMeta().getDisplayName());
-        assertEquals("§7Factions allied with §fThe Bog§7 may board", allies.getItemMeta().getLore().getFirst());
-        assertEquals("§7The owner is not in a faction", menu.getItem(16).getItemMeta().getLore().getFirst());
-        assertEquals("§7Vassals: OFF", menu.getItem(16).getItemMeta().getDisplayName());
+        assertEquals(Material.LIME_DYE, allies.getType()); assertEquals("Allies: ON", allies.getItemMeta().getDisplayName());
+        assertEquals("Factions allied with The Bog may board", allies.getItemMeta().getLore().getFirst());
+        assertEquals("The owner is not in a faction", menu.getItem(16).getItemMeta().getLore().getFirst());
+        assertEquals("Vassals: OFF", menu.getItem(16).getItemMeta().getDisplayName());
         when(groups.describe(AccessGroup.GUILD, id, stamp)).thenReturn(Optional.empty());
         when(groups.describe(AccessGroup.VASSAL, id, stamp)).thenReturn(Optional.of("The Bog"));
         ownership.ownershipGui(menu, player, vehicle, false);
-        assertEquals("§7The owner is not in a guild", menu.getItem(12).getItemMeta().getLore().getFirst());
-        assertEquals("§7Direct vassals of §fThe Bog§7 may board", menu.getItem(16).getItemMeta().getLore().getFirst());
+        assertEquals("The owner is not in a guild", menu.getItem(12).getItemMeta().getLore().getFirst());
+        assertEquals("Direct vassals of The Bog may board", menu.getItem(16).getItemMeta().getLore().getFirst());
         doAnswer(call -> {
             if (call.getArgument(0) instanceof VehicleOwnershipEditCheckEvent check
                     && check.getReason().orElse(null) == OwnershipReason.VASSAL_ACCESS_TOGGLE) check.deny();
@@ -377,14 +379,14 @@ class CommandAndOwnershipCoverageTest {
         String crew = VehicleOwners.whitelistEntry(bren.ref(), "Bren");
         owner.setWhiteList(new ArrayList<>(List.of(crew, "player_Old")));
         ownership.whitelistGui(null, player, vehicle, true); Inventory menu = menus.get(0);
-        assertEquals("§eBren", menu.getItem(0).getItemMeta().getDisplayName());
-        assertEquals(List.of("§cClick to remove from whitelist"), menu.getItem(0).getItemMeta().getLore());
+        assertEquals("Bren", menu.getItem(0).getItemMeta().getDisplayName());
+        assertEquals(List.of("Click to remove from whitelist"), menu.getItem(0).getItemMeta().getLore());
         assertEquals(crew, menu.getItem(0).getItemMeta().getPersistentDataContainer().get(new NamespacedKey("vehicleframework", "vf_whitelist_entry"), PersistentDataType.STRING));
-        assertEquals("§8Old", menu.getItem(1).getItemMeta().getDisplayName());
-        assertEquals("§7Old entry: no longer grants access", menu.getItem(1).getItemMeta().getLore().getFirst());
+        assertEquals("Old", menu.getItem(1).getItemMeta().getDisplayName());
+        assertEquals("Old entry: no longer grants access", menu.getItem(1).getItemMeta().getLore().getFirst());
         when(player.hasPermission("vf.admin")).thenReturn(true);
         ownership.whitelistGui(menu, player, vehicle, false);
-        assertEquals("§7Account: §fBrenAccount", menu.getItem(0).getItemMeta().getLore().getFirst());
+        assertEquals("Account: BrenAccount", menu.getItem(0).getItemMeta().getLore().getFirst());
     }
 
     @Test void thePickerShowsUpToTwentyFiveHeadsAndTypedNamesOnlyWhenTLibsCanFindThem() {
@@ -395,16 +397,16 @@ class CommandAndOwnershipCoverageTest {
         ownership.pickerGui(player, vehicle, many); Inventory picker = menus.get(0);
         WhitelistPickerHolder holder = (WhitelistPickerHolder) picker.getHolder();
         assertEquals(VFGUI.WHITELIST_PICKER, holder.getType()); assertEquals(25, holder.getCandidates().size());
-        assertEquals("§ePlayer 24", picker.getItem(24).getItemMeta().getDisplayName());
+        assertEquals("Player 24", picker.getItem(24).getItemMeta().getDisplayName());
         assertEquals(Material.PLAYER_HEAD, picker.getItem(0).getType());
         assertEquals(Material.WRITABLE_BOOK, picker.getItem(OwnershipGUIManager.PICKER_TYPED_SLOT).getType());
-        assertEquals("§7Back", picker.getItem(OwnershipGUIManager.BACK_SLOT).getItemMeta().getDisplayName());
+        assertEquals("Back", picker.getItem(OwnershipGUIManager.BACK_SLOT).getItemMeta().getDisplayName());
         assertTrue(holder.candidate(25).isEmpty()); assertTrue(holder.candidate(-1).isEmpty());
         assertEquals("Player 3", holder.candidate(3).orElseThrow().name());
         verify(player).openInventory(picker);
         OwnershipFixture.lookup(String.class);
         ownership.pickerGui(player, vehicle, List.of()); Inventory empty = menus.get(1);
-        assertEquals("§7Nobody nearby", empty.getItem(13).getItemMeta().getDisplayName());
+        assertEquals("Nobody nearby", empty.getItem(13).getItemMeta().getDisplayName());
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, empty.getItem(OwnershipGUIManager.PICKER_TYPED_SLOT).getType());
     }
 
@@ -413,9 +415,9 @@ class CommandAndOwnershipCoverageTest {
         assertTrue(run(player, "findvehicles"));
         verify(vehicles).listOwnedVehicles(VehicleOwners.character(kira.ref().characterId()));
         characters.when(() -> Characters.currentSession(player)).thenReturn(Optional.empty());
-        assertTrue(run(player, "findvehicles")); verify(player).sendMessage(OwnershipActions.NEED_CHARACTER);
+        assertTrue(run(player, "findvehicles")); Said.times(1, player, Texts.word(OwnershipActions.NEED_CHARACTER));
         OwnershipFixture.mode(OwnershipIdentity.DISABLED);
-        assertTrue(run(player, "findvehicles")); verify(player).sendMessage(OwnershipActions.DISABLED);
+        assertTrue(run(player, "findvehicles")); Said.times(1, player, Texts.word(OwnershipActions.DISABLED));
         verify(vehicles, times(1)).listOwnedVehicles(anyString());
     }
 
@@ -431,10 +433,10 @@ class CommandAndOwnershipCoverageTest {
         assertFalse(run(player, "admin", "other")); assertFalse(run(player, "admin"));
         when(services.getRegistrations(VehicleQuarantineSource.class)).thenReturn(List.of());
         assertTrue(run(player, "admin", "QUARANTINE"));
-        verify(player).sendMessage(contains("No quarantine list is registered"));
+        Said.times(1, player, "No quarantine list is registered");
         CommandSender console = mock(CommandSender.class); when(console.hasPermission("vf.admin")).thenReturn(true);
         assertTrue(run(console, "admin", "quarantine"));
-        verify(console).sendMessage(contains("No quarantine list is registered"));
+        Said.times(1, console, "No quarantine list is registered");
     }
 
     private boolean run(CommandSender sender, String... args) { return commands.onCommand(sender, command, "vf", args); }
@@ -452,6 +454,9 @@ class CommandAndOwnershipCoverageTest {
         when(meta.getPersistentDataContainer()).thenReturn(data);
         doAnswer(call -> { tags.put(call.getArgument(0), call.getArgument(2)); return null; }).when(data).set(any(), eq(PersistentDataType.STRING), anyString());
         when(data.get(any(), eq(PersistentDataType.STRING))).thenAnswer(call -> tags.get(call.getArgument(0)));
+        doAnswer(call -> { name[0] = Said.plain(call.getArgument(0)); return null; }).when(meta).displayName(any());
+        doAnswer(call -> { List<net.kyori.adventure.text.Component> lines = call.getArgument(0);
+            lore.set(0, lines == null ? List.of() : lines.stream().map(Said::plain).toList()); return null; }).when(meta).lore(any());
         doAnswer(call -> { name[0] = call.getArgument(0); return null; }).when(meta).setDisplayName(anyString()); when(meta.getDisplayName()).thenAnswer(call -> name[0]);
         doAnswer(call -> { lore.set(0, List.copyOf(call.getArgument(0))); return null; }).when(meta).setLore(anyList()); when(meta.getLore()).thenAnswer(call -> lore.get(0));
     }
@@ -464,16 +469,16 @@ class CommandAndOwnershipCoverageTest {
         OwnershipManager manager = mock(OwnershipManager.class); when(vehicles.getOwnershipManager()).thenReturn(manager);
         assertTrue(run(player, "server")); verify(manager).startServer(player);
         assertTrue(run(player, "server", "bad"));
-        verify(player).sendMessage("§cUsage: /vf server [list]");
+        Said.times(1, player, "Usage: /vf server [list]");
         CommandSender console = mock(CommandSender.class); when(console.hasPermission("vf.admin")).thenReturn(true);
-        assertTrue(run(console, "server")); verify(console).sendMessage("§cOnly players can use this command.");
+        assertTrue(run(console, "server")); Said.times(1, console, "Only players can use this command.");
         OwnedVehicleSummary stored = mock(OwnedVehicleSummary.class), live = mock(OwnedVehicleSummary.class);
         when(stored.getName()).thenReturn("Stored"); when(stored.getLocation()).thenReturn(Optional.empty());
         when(live.getName()).thenReturn("Live"); when(live.getLocation()).thenReturn(Optional.of(new Location(world, 1, 64, 2)));
         when(vehicles.listOwnedVehicles("server")).thenReturn(List.of(stored, live));
         assertTrue(run(console, "server", "list"));
-        verify(console).sendMessage("§eStored §7- §7location unknown (stored)");
-        verify(console).sendMessage("§eLive §7- §fworld 1, 64, 2");
+        Said.times(1, console, "Stored - location unknown (stored)");
+        Said.times(1, console, "Live - world 1, 64, 2");
         TabCompletion tabs = new TabCompletion();
         assertEquals(List.of("server"), tabs.onTabComplete(player, command, "vf", new String[]{"ser"}));
         assertEquals(List.of("list"), tabs.onTabComplete(player, command, "vf", new String[]{"server", "l"}));

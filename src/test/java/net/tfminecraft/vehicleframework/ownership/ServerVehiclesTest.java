@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import net.tfminecraft.vehicleframework.data.OwnerData;
 import net.tfminecraft.vehicleframework.events.ServerVehicleUseEvent;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 class ServerVehiclesTest {
@@ -26,7 +27,7 @@ class ServerVehiclesTest {
 			bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
 			assertFalse(OwnershipAccess.admits(car, AccessKey.name("Alex")));
 			assertFalse(ServerVehicles.check(player, car));
-			verify(player).sendMessage("§cThis is a server vehicle.");
+			Said.times(1, player, "This is a server vehicle.");
 			when(player.hasPermission("vf.server.use")).thenReturn(true);
 			assertTrue(ServerVehicles.check(player, car));
 			when(player.hasPermission("vf.server.use")).thenReturn(false);

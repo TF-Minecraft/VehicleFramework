@@ -20,6 +20,7 @@ import org.mockito.MockedStatic;
 import net.tfminecraft.tlibs.character.CharacterSession;
 import net.tfminecraft.tlibs.character.Characters;
 import net.tfminecraft.vehicleframework.ownership.PendingActions.Kind;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 
 class PendingActionsTest {
@@ -57,9 +58,9 @@ class PendingActionsTest {
 		assertTrue(pending.has(player, Kind.WHITELIST_ADD)); assertFalse(pending.has(player, Kind.RENAME));
 		timeouts.getFirst().run();
 		assertFalse(pending.has(player, Kind.WHITELIST_ADD));
-		verify(player).sendMessage("§cWhitelist entry timed out.");
+		Said.times(1, player, "Whitelist entry timed out.");
 		timeouts.getFirst().run();
-		verify(player, times(1)).sendMessage(anyString());
+		Said.total(1, player);
 	}
 
 	@Test
@@ -68,11 +69,11 @@ class PendingActionsTest {
 		pending.start(player, Kind.RENAME, null, null, null);
 		verify(scheduler).cancelTask(1);
 		timeouts.getFirst().run();
-		verify(player, never()).sendMessage(anyString());
+		Said.total(0, player);
 		assertTrue(pending.take(player, Kind.RENAME).isPresent());
 		verify(scheduler).cancelTask(2);
 		timeouts.get(1).run();
-		verify(player, never()).sendMessage(anyString());
+		Said.total(0, player);
 		assertTrue(pending.take(player, Kind.RENAME).isEmpty());
 	}
 
@@ -87,7 +88,7 @@ class PendingActionsTest {
 		pending.cancel(player, Kind.TAKEOVER);
 		assertFalse(pending.has(player, Kind.TAKEOVER));
 		timeouts.getLast().run();
-		verify(player, never()).sendMessage("§cTakeover expired.");
+		Said.times(0, player, "Takeover expired.");
 	}
 
 	@Test

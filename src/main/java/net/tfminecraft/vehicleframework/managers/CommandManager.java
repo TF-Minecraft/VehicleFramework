@@ -26,16 +26,15 @@ import net.tfminecraft.vehicleframework.api.OwnershipIdentity;
 import net.tfminecraft.vehicleframework.ownership.OwnershipAccess;
 import net.tfminecraft.vehicleframework.ownership.OwnershipActions;
 import net.tfminecraft.vehicleframework.ownership.OwnershipMode;
-import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.loaders.PlayerSkinLoader;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.weapons.ammunition.Ammunition;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class CommandManager implements Listener, CommandExecutor{
 	public String cmd1 = "vf";
 
-	@SuppressWarnings("deprecation")
 	@Override
 	public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
 		if(cmd.getName().equalsIgnoreCase(cmd1)) {
@@ -48,31 +47,30 @@ public class CommandManager implements Listener, CommandExecutor{
 				Player p = (Player) sender;
 				ActiveVehicle v = VehicleFramework.getVehicleManager().getByPassenger(p);
 				if(v == null) {
-					p.sendMessage("§cYou are not in a vehicle");
+					Texts.send(p, "command.not-in-vehicle");
 					return false;
 				}
-				p.sendMessage("§c======================================");
-				p.sendMessage("§bKeybinds for state: §a" + Text.capitalize(v.getCurrentState().getType().toString().toLowerCase()));
+				Texts.send(p, "command.keybinds",
+						"state", Text.capitalize(v.getCurrentState().getType().toString().toLowerCase()));
 				for (Map.Entry<Keybind, Input> entry : v.getCurrentState().getInputHandler().getMappings().entrySet()) {
 					if (entry.getValue().equals(Input.NONE)) continue;
 					
 					String keybindName = EnumDisplayConverter.getKeybindDisplayName(entry.getKey());
 					String inputName = EnumDisplayConverter.getInputDisplayName(entry.getValue());
 
-					p.sendMessage("§e" + keybindName + " §f-> §a" + inputName);
+					Texts.send(p, "command.keybind", "key", keybindName, "action", inputName);
 				}
-				p.sendMessage("§c======================================");
 				return true;
 			}
 			if(args.length >= 1 && args[0].equalsIgnoreCase("findvehicles")) {
 				if(!(sender instanceof Player)) {
-					sender.sendMessage("§cOnly players can use this command.");
+					Texts.send(sender, "staff.players-only");
 					return true;
 				}
 				Player p = (Player) sender;
 				Optional<String> owner = OwnershipAccess.ownerValue(p);
 				if(owner.isEmpty()) {
-					p.sendMessage(OwnershipMode.identity() == OwnershipIdentity.DISABLED
+					Texts.send(p, OwnershipMode.identity() == OwnershipIdentity.DISABLED
 							? OwnershipActions.DISABLED
 							: OwnershipActions.NEED_CHARACTER);
 					return true;
@@ -80,17 +78,17 @@ public class CommandManager implements Listener, CommandExecutor{
 				List<OwnedVehicleSummary> owned =
 						VehicleFramework.getVehicleManager().listOwnedVehicles(owner.get());
 				if(owned.isEmpty()) {
-					p.sendMessage("§7You do not own any vehicles.");
+					Texts.send(p, "command.no-vehicles");
 					return true;
 				}
-				p.sendMessage("§bYour vehicles:");
+				Texts.send(p, "command.vehicles");
 				for(OwnedVehicleSummary vehicle : owned) {
-					p.sendMessage("§e" + vehicle.getName() + " §7- " + formatVehicleLocation(vehicle.getLocation()));
+					sendVehicle(p, vehicle);
 				}
 				return true;
 			}
 			if(!Permissions.canSpawn(sender)) {
-				sender.sendMessage("§cYou do not have access to this command!");
+				Texts.send(sender, "staff.no-permission");
 				return true;
 			}
 			if(args[0].equalsIgnoreCase("ammo") && args.length == 1) {
@@ -102,12 +100,12 @@ public class CommandManager implements Listener, CommandExecutor{
 					item.setAmount(64);
 					p.getInventory().addItem(item);
 				}
-				VFLogger.message(p, "§aGiving Ammo");
+				Texts.send(p, "staff.ammo");
 				return true;
 			}
 			if (args[0].equalsIgnoreCase("kill") && args.length == 2) {
 				if (!(sender instanceof Player)) {
-					sender.sendMessage("Only players can use this command.");
+					Texts.send(sender, "staff.players-only");
 					return true;
 				}
 
@@ -117,7 +115,7 @@ public class CommandManager implements Listener, CommandExecutor{
 				try {
 					radius = Integer.parseInt(args[1]);
 				} catch (NumberFormatException e) {
-					p.sendMessage("§cPlease enter a valid number for the radius.");
+					Texts.send(p, "staff.radius");
 					return true;
 				}
 
@@ -125,7 +123,7 @@ public class CommandManager implements Listener, CommandExecutor{
 
 				int count = VehicleFramework.getVehicleManager().kill(p, loc, radius);
 
-				VFLogger.message(p, "§aKilled " + count + " entities within " + radius + " blocks.");
+				Texts.send(p, "staff.killed-total", "count", count, "radius", radius);
 				return true;
 			}
 			if(args[0].equalsIgnoreCase("spawn") && args.length == 2) {
@@ -136,28 +134,28 @@ public class CommandManager implements Listener, CommandExecutor{
 				return true;
 			}
 			if(!Permissions.isAdmin(sender)) {
-				sender.sendMessage("§cYou do not have access to this command!");
+				Texts.send(sender, "staff.no-permission");
 				return true;
 			}
 			if(args[0].equalsIgnoreCase("server")) {
 				if (args.length == 2 && args[1].equalsIgnoreCase("list")) {
-					sender.sendMessage("§bServer vehicles:");
+					Texts.send(sender, "staff.server.list");
 					for (OwnedVehicleSummary vehicle : VehicleFramework.getVehicleManager().listOwnedVehicles(
 							net.tfminecraft.vehicleframework.api.VehicleOwners.SERVER)) {
-						sender.sendMessage("§e" + vehicle.getName() + " §7- " + formatVehicleLocation(vehicle.getLocation()));
+						sendVehicle(sender, vehicle);
 					}
 				} else if (args.length != 1) {
-					sender.sendMessage("§cUsage: /vf server [list]");
+					Texts.send(sender, "staff.server.usage");
 				} else if (sender instanceof Player p) {
 					VehicleFramework.getVehicleManager().getOwnershipManager().startServer(p);
 				} else {
-					sender.sendMessage("§cOnly players can use this command.");
+					Texts.send(sender, "staff.players-only");
 				}
 				return true;
 			}
 			if(args[0].equalsIgnoreCase("takeover")) {
 				if(!(sender instanceof Player)) {
-					sender.sendMessage("§cOnly players can use this command.");
+					Texts.send(sender, "staff.players-only");
 					return true;
 				}
 				Player p = (Player) sender;
@@ -177,36 +175,38 @@ public class CommandManager implements Listener, CommandExecutor{
 			if(args[0].equalsIgnoreCase("skins") && args.length == 2 && args[1].equalsIgnoreCase("reload")) {
 				// Player skins only: unlike /vf reload this never unloads spawned vehicles.
 				PlayerSkinLoader.Result result = VehicleFramework.getInstance().loadPlayerSkins();
-				sender.sendMessage(result.fileError
-						? "§cCould not read " + PlayerSkinLoader.FILE_NAME + "; kept the loaded player skins."
-						: "§aLoaded " + result.loaded + " player skin(s)" + (result.skipped > 0 ? ", skipped " + result.skipped + " (see log)" : "") + ".");
+				if(result.fileError) {
+					Texts.send(sender, "staff.skins-failed", "file", PlayerSkinLoader.FILE_NAME);
+				} else if(result.skipped > 0) {
+					Texts.send(sender, "staff.skins-skipped", "count", result.loaded, "skipped", result.skipped);
+				} else {
+					Texts.send(sender, "staff.skins", "count", result.loaded);
+				}
 				return true;
 			}
 			if(args[0].equalsIgnoreCase("reload") && args.length == 1) {
-				Player p = null;
-				if(sender instanceof Player) p = (Player) sender;
-				if(p != null) VFLogger.message(p, "Reloading...");
+				if(sender instanceof Player) Texts.send(sender, "staff.reloading");
 				VehicleFramework.getInstance().reload();
-				if(p != null) VFLogger.message(p, "Reload complete!");
+				if(sender instanceof Player) Texts.send(sender, "staff.reloaded");
+				if(Texts.hasProblems()) Texts.send(sender, "staff.reload-problems");
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private static String formatVehicleLocation(Optional<Location> location) {
-		if(location == null || location.isEmpty()) {
-			return "§7location unknown (stored)";
+	private static void sendVehicle(CommandSender to, OwnedVehicleSummary vehicle) {
+		Optional<Location> location = vehicle.getLocation();
+		Location loc = location == null ? null : location.orElse(null);
+		if(loc == null || loc.getWorld() == null) {
+			Texts.send(to, "command.vehicle-stored", "vehicle", Texts.name(vehicle.getName()));
+			return;
 		}
-		Location loc = location.get();
-		if(loc.getWorld() == null) {
-			return "§7location unknown (stored)";
-		}
-		return String.format(
-				"§f%s %.0f, %.0f, %.0f",
-				loc.getWorld().getName(),
-				loc.getX(),
-				loc.getY(),
-				loc.getZ());
+		Texts.send(to, "command.vehicle", "vehicle", Texts.name(vehicle.getName()), "world", loc.getWorld().getName(),
+				"x", whole(loc.getX()), "y", whole(loc.getY()), "z", whole(loc.getZ()));
+	}
+
+	private static String whole(double coordinate) {
+		return String.format("%.0f", coordinate);
 	}
 }

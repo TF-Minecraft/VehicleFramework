@@ -22,6 +22,8 @@ import net.tfminecraft.vehicleframework.enums.Component;
 import net.tfminecraft.vehicleframework.enums.SeatType;
 import net.tfminecraft.vehicleframework.enums.VFGUI;
 import net.tfminecraft.vehicleframework.managers.inventory.VFInventoryHolder;
+import net.tfminecraft.vehicleframework.util.Said;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.*;
 import net.tfminecraft.vehicleframework.vehicles.handlers.*;
@@ -68,7 +70,7 @@ class InventoryManagerCoverageTest {
         // The ownership button asks listeners whether the menu may open.
         keep(mockStatic(org.bukkit.Bukkit.class)).when(org.bukkit.Bukkit::getPluginManager)
                 .thenReturn(mock(org.bukkit.plugin.PluginManager.class));
-        when(server.createInventory(any(InventoryHolder.class), anyInt(), anyString())).thenAnswer(call -> {
+        when(server.createInventory(any(InventoryHolder.class), anyInt(), any(net.kyori.adventure.text.Component.class))).thenAnswer(call -> {
             Inventory inventory = inventory(call.getArgument(1), call.getArgument(0));
             created.add(inventory); return inventory;
         });
@@ -102,13 +104,13 @@ class InventoryManagerCoverageTest {
         assertEquals(Material.YELLOW_CONCRETE, inventory.getItem(1).getType());
         assertEquals(Material.GRAY_CONCRETE, inventory.getItem(2).getType());
         assertEquals(Material.CYAN_CONCRETE, inventory.getItem(3).getType());
-        assertEquals("§aFront seat", inventory.getItem(0).getItemMeta().getDisplayName());
+        assertEquals("Front seat", inventory.getItem(0).getItemMeta().getDisplayName());
         assertEquals("front_seat", tag(inventory.getItem(0), "vf_seat_id"));
-        assertTrue(inventory.getItem(0).getItemMeta().getLore().contains("§7Storage: §fLuggage"));
-        assertTrue(inventory.getItem(2).getItemMeta().getLore().contains("§7Passenger: §ePig"));
-        assertTrue(inventory.getItem(3).getItemMeta().getLore().contains("§aClick to choose a passenger to seat here"));
+        assertTrue(inventory.getItem(0).getItemMeta().getLore().contains("Storage: Luggage"));
+        assertTrue(inventory.getItem(2).getItemMeta().getLore().contains("Passenger: Pig"));
+        assertTrue(inventory.getItem(3).getItemMeta().getLore().contains("Click to choose a passenger to seat here"));
         assertEquals(Material.TRIPWIRE_HOOK, inventory.getItem(25).getType());
-        assertEquals("§cDismount", inventory.getItem(26).getItemMeta().getDisplayName());
+        assertEquals("Dismount", inventory.getItem(26).getItemMeta().getDisplayName());
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, inventory.getItem(24).getType());
         verify(player).openInventory(inventory);
         assertEquals(VFGUI.SEAT_SELECTION, ((VFInventoryHolder) inventory.getHolder()).getType());
@@ -121,7 +123,7 @@ class InventoryManagerCoverageTest {
         when(hold.getName()).thenReturn("§eFlat Car Hold"); when(containers.outside()).thenReturn(hold);
         manager.seatSelection(null, player, vehicle, true); Inventory inventory = created.get(0);
         assertEquals(Material.CHEST, inventory.getItem(InventoryManager.HOLD_SLOT).getType());
-        assertEquals("§eFlat Car Hold", inventory.getItem(InventoryManager.HOLD_SLOT).getItemMeta().getDisplayName());
+        assertEquals("Flat Car Hold", inventory.getItem(InventoryManager.HOLD_SLOT).getItemMeta().getDisplayName());
         assertSame(hold, InventoryManager.outsideHold(player, vehicle));
         when(owner.getOwner()).thenReturn("player_SomeoneElse");
         assertNull(InventoryManager.outsideHold(player, vehicle));
@@ -197,13 +199,13 @@ class InventoryManagerCoverageTest {
                 Material.WHITE_WOOL, Material.LEAD, Material.GREEN_CONCRETE};
         String[] ids = {"hull", "engine", "engine", "pump", "wings", "harness", "balloon"};
         for (int i = 0; i < types.length; i++) { assertEquals(types[i], inventory.getItem(i).getType()); assertEquals(ids[i], tag(inventory.getItem(i), "vf_component_type")); }
-        assertTrue(inventory.getItem(0).getItemMeta().getLore().contains(fire.getFireString()));
+        assertTrue(inventory.getItem(0).getItemMeta().getLore().contains(Texts.word(fire.getFireKey(), "percent", fire.getProgress())));
         assertTrue(inventory.getItem(0).getItemMeta().getLore().stream().anyMatch(line -> line.contains("Repairing")));
         assertEquals("gun0", tag(inventory.getItem(7), "vf_weapon_repair_type"));
         assertEquals("gun9", tag(inventory.getItem(18), "vf_weapon_repair_type"));
         assertEquals("repair", tag(inventory.getItem(8), "vf_tool_type")); assertEquals("water", tag(inventory.getItem(17), "vf_tool_type"));
         ItemStack selected = inventory.getItem(tool.equals("repair") ? 8 : 17);
-        assertTrue(selected.getItemMeta().getLore().contains("§aSelected"));
+        assertTrue(selected.getItemMeta().getLore().contains("Selected"));
         verify(selected.getItemMeta()).addEnchant(Enchantment.UNBREAKING, 1, true);
         verify(selected.getItemMeta()).addItemFlags(ItemFlag.HIDE_ENCHANTS);
         verify(player).openInventory(inventory);
@@ -213,7 +215,7 @@ class InventoryManagerCoverageTest {
         Inventory inventory = inventory(27, null); manager.repairWindow(inventory, player, null, false, "none");
         assertEquals(Material.IRON_SHOVEL, inventory.getItem(8).getType());
         assertEquals(Material.WATER_BUCKET, inventory.getItem(17).getType());
-        assertTrue(inventory.getItem(8).getItemMeta().getLore().contains("§eClick to Select"));
+        assertTrue(inventory.getItem(8).getItemMeta().getLore().contains("Click to select"));
         verify(player, never()).openInventory(any(Inventory.class));
     }
 
@@ -236,8 +238,8 @@ class InventoryManagerCoverageTest {
         access.when(() -> SkinHandler.isModelAvailable(available)).thenReturn(true);
         manager.skinSelection(null, player, vehicle, true); Inventory inventory = created.get(0);
         assertEquals(Material.YELLOW_CONCRETE, inventory.getItem(0).getType());
-        assertEquals("§eCurrent", inventory.getItem(0).getItemMeta().getDisplayName());
-        assertEquals("§aAvailable", inventory.getItem(1).getItemMeta().getDisplayName());
+        assertEquals("Current", inventory.getItem(0).getItemMeta().getDisplayName());
+        assertEquals("Available", inventory.getItem(1).getItemMeta().getDisplayName());
         assertEquals("new", tag(inventory.getItem(1), "vf_skin_id"));
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, inventory.getItem(2).getType());
         assertEquals(List.of(), inventory.getItem(0).getItemMeta().getLore());
@@ -256,8 +258,8 @@ class InventoryManagerCoverageTest {
         manager.skinSelection(null, player, vehicle, true); Inventory inventory = created.get(0);
         ItemStack current = inventory.getItem(0), other = inventory.getItem(1);
         assertEquals(Material.COAL, current.getType()); assertEquals(Material.COAL, other.getType());
-        assertEquals("§eCurrent", current.getItemMeta().getDisplayName()); assertEquals("§aAvailable", other.getItemMeta().getDisplayName());
-        assertEquals(List.of("§eCurrent skin"), current.getItemMeta().getLore()); assertEquals(List.of(), other.getItemMeta().getLore());
+        assertEquals("Current", current.getItemMeta().getDisplayName()); assertEquals("Available", other.getItemMeta().getDisplayName());
+        assertEquals(List.of("Current skin"), current.getItemMeta().getLore()); assertEquals(List.of(), other.getItemMeta().getLore());
         verify(current.getItemMeta()).addEnchant(Enchantment.UNBREAKING, 1, true);
         verify(current.getItemMeta()).addItemFlags(ItemFlag.HIDE_ENCHANTS);
         verify(other.getItemMeta(), never()).addEnchant(any(), anyInt(), anyBoolean());
@@ -272,7 +274,7 @@ class InventoryManagerCoverageTest {
         assertEquals(27, inventory.getSize());
         ItemStack info = inventory.getItem(24);
         assertEquals(Material.COAL, info.getType()); assertEquals("§l§eLocomotive", info.getItemMeta().getDisplayName());
-        assertEquals(List.of("§7Type: §eSimple Locomotive"), info.getItemMeta().getLore()); assertNull(tag(info, "vf_seat_id"));
+        assertEquals(List.of("Type: Simple Locomotive"), info.getItemMeta().getLore()); assertNull(tag(info, "vf_seat_id"));
         assertEquals("driver", tag(inventory.getItem(0), "vf_seat_id"));
         assertEquals(Material.TRIPWIRE_HOOK, inventory.getItem(25).getType()); assertEquals(Material.BARRIER, inventory.getItem(26).getType());
     }
@@ -299,7 +301,7 @@ class InventoryManagerCoverageTest {
         manager.repairWindow(inventory, player, vehicle, false, "repair");
         ItemStack hull = inventory.getItem(0);
         assertEquals(Material.COAL, hull.getType()); assertEquals("hull", tag(hull, "vf_component_type"));
-        assertEquals("§7Hull", hull.getItemMeta().getDisplayName()); assertFalse(hull.getItemMeta().getLore().isEmpty());
+        assertEquals("Hull", hull.getItemMeta().getDisplayName()); assertFalse(hull.getItemMeta().getLore().isEmpty());
         assertEquals(Material.BLAST_FURNACE, inventory.getItem(1).getType());
     }
 
@@ -362,6 +364,9 @@ class InventoryManagerCoverageTest {
         when(meta.getPersistentDataContainer()).thenReturn(data);
         doAnswer(call -> { values.put(call.getArgument(0), call.getArgument(2)); return null; }).when(data).set(any(), eq(PersistentDataType.STRING), anyString());
         when(data.get(any(), eq(PersistentDataType.STRING))).thenAnswer(call -> values.get(call.getArgument(0)));
+        doAnswer(call -> { state.name = Said.plain(call.getArgument(0)); return null; }).when(meta).displayName(any());
+        doAnswer(call -> { List<net.kyori.adventure.text.Component> lines = call.getArgument(0);
+            state.lore = lines == null ? List.of() : lines.stream().map(Said::plain).toList(); return null; }).when(meta).lore(any());
         doAnswer(call -> { state.name = call.getArgument(0); return null; }).when(meta).setDisplayName(anyString());
         when(meta.getDisplayName()).thenAnswer(call -> state.name);
         doAnswer(call -> { state.lore = List.copyOf(call.getArgument(0)); return null; }).when(meta).setLore(anyList());

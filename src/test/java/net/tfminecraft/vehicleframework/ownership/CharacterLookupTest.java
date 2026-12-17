@@ -91,11 +91,11 @@ class CharacterLookupTest {
 	}
 
 	@Test
-	void typedNamesAreOffWithoutFindByNameAndTheProbeIsLoggedOnce() {
+	void typedNamesNeedALookupThatReturnsAList() {
 		OwnershipFixture.lookup(null);
+		assertTrue(CharacterLookup.typedNamesAvailable(), "TLibs has one");
+		OwnershipFixture.lookup(String.class);
 		assertFalse(CharacterLookup.typedNamesAvailable());
-		assertFalse(CharacterLookup.typedNamesAvailable());
-		log.verify(() -> VFLogger.info(contains("typed whitelist names are off")), times(1));
 		assertTrue(CharacterLookup.findLiving("Kira").isEmpty());
 		OwnershipFixture.lookup(WrongReturn.class);
 		assertFalse(CharacterLookup.typedNamesAvailable());

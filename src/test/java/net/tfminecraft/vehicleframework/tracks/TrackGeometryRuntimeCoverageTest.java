@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import java.util.*;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.test.RegistryFixture;
+import net.tfminecraft.vehicleframework.util.Texts;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -356,7 +357,7 @@ class TrackGeometryRuntimeCoverageTest {
       assertTrue(rejected.hasBlock());
       assertTrue(rejected.inTrainSpace.size() >= 2);
       assertTrue(rejected.getMessage().contains("more blocks"));
-      TrackLayException generic = new TrackLayException("generic");
+      TrackLayException generic = new TrackLayException(Texts.refusal("track.refused.curve"));
       assertSame(generic, TrackClearance.withTrainSpace(terrain.world, stroke, generic));
       assertEquals("3", TrackClearance.format(3));
       assertEquals("3.5", TrackClearance.format(3.5));

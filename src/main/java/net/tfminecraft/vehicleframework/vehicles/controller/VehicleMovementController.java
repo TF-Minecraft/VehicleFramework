@@ -20,6 +20,7 @@ import net.tfminecraft.vehicleframework.interfaces.MovementInterface;
 import net.tfminecraft.vehicleframework.managers.InventoryManager;
 import net.tfminecraft.vehicleframework.managers.VehicleManager;
 import net.tfminecraft.vehicleframework.tracks.TrackJunction;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.Balloon;
 import net.tfminecraft.vehicleframework.vehicles.component.Harness;
@@ -201,7 +202,7 @@ public class VehicleMovementController implements MovementInterface{
         try {
             inv.seatSelection(null, p, v, true); // Trigger inventory action
         } catch (Exception ex) {
-            p.sendMessage("An error occurred while opening inventory: " + ex.getMessage());
+            Texts.send(p, "seat.menu-failed");
             ex.printStackTrace();
         }
 		

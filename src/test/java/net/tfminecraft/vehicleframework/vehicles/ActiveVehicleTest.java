@@ -44,6 +44,7 @@ import net.tfminecraft.vehicleframework.vehicles.handlers.container.*;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.ConsistRelinker;
 import net.tfminecraft.vehicleframework.weapons.ActiveWeapon;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class ActiveVehicleTest {
     private final List<AutoCloseable> scopes = new ArrayList<>();
@@ -487,7 +488,7 @@ class ActiveVehicleTest {
             when(tank.getInput().getId()).thenReturn("diesel");
             when(tank.getInput().getName()).thenReturn("Diesel");
             v.refuel(player, "coal-item");
-            verify(player).sendMessage("§cThis vehicle only accepts Diesel §cas fuel");
+            Said.times(1, player, "This vehicle only accepts Diesel as fuel");
             when(tank.getInput().getId()).thenReturn("COAL");
             v.refuel(player, "coal-item");
             verify(tank).refuel(player, v, 5);

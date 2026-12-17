@@ -24,6 +24,7 @@ import org.bukkit.inventory.EquipmentSlot;
 
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.cache.Cache;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 /**
  * The dock tool. Right-clicking a storage block with it lets the click open the block as
@@ -50,17 +51,16 @@ public final class CargoDockListener implements Listener {
 		}
 		if (!Cache.trainDocksEnabled || CargoDocks.storage(block) == null) {
 			event.setCancelled(true);
-			player.sendMessage(Cache.trainDocksEnabled ? "§cClick a chest, barrel, hopper or other storage block"
-					: "§cCargo docks are turned off");
+			Texts.send(player, Cache.trainDocksEnabled ? "dock.not-storage" : "dock.turned-off");
 			return;
 		}
 		if (event.useInteractedBlock() == Event.Result.DENY) {
-			player.sendMessage("§cYou cannot open that, so it cannot be your cargo dock");
+			Texts.send(player, "dock.cannot-open");
 			return;
 		}
 		if (player.isSneaking()) {
 			event.setCancelled(true);
-			player.sendMessage("§cStop sneaking to mark a cargo dock");
+			Texts.send(player, "dock.sneaking");
 			return;
 		}
 		UUID id = player.getUniqueId();
@@ -68,7 +68,7 @@ public final class CargoDockListener implements Listener {
 		pending.put(id, click);
 		Bukkit.getScheduler().runTaskLater(VehicleFramework.plugin, () -> {
 			if (pending.remove(id, click)) {
-				player.sendMessage("§cYou cannot open that, so it cannot be your cargo dock");
+				Texts.send(player, "dock.cannot-open");
 			}
 		}, 2L);
 	}

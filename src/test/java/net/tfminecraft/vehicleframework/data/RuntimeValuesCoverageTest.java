@@ -12,6 +12,7 @@ import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.enums.*;
 import net.tfminecraft.vehicleframework.events.*;
 import net.tfminecraft.vehicleframework.projectiles.ProjectilesCoverageTest.Rig;
+import net.tfminecraft.vehicleframework.util.Texts;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -120,12 +121,13 @@ class RuntimeValuesCoverageTest {
     health.damage(20);
     assertEquals(100, health.getDamage());
     int[] percentages = {90, 70, 50, 30, 10};
-    String[] colors = {"§2", "§a", "§e", "§c", "§4"};
+    String[] looks = {"best", "good", "worn", "poor", "critical"};
     for (int i = 0; i < percentages.length; i++) {
       health.setDamage(100 - percentages[i]);
       assertEquals(percentages[i], health.getHealthPercentage());
-      assertEquals(
-          "§fHealth: " + colors[i] + percentages[i] + "%", health.getHealthPercentageString());
+      assertEquals("part.health." + looks[i], health.getHealthKey());
+      assertEquals("Health: " + percentages[i] + "%",
+          Texts.word(health.getHealthKey(), "percent", health.getHealthPercentage()));
     }
   }
 
@@ -506,12 +508,10 @@ class RuntimeValuesCoverageTest {
       verify(logger).info("[VehicleFramework] ready");
       verify(logger).warning("[TestPlugin] Error! bad config");
       verify(logger).info("[TestPlugin] loaded");
-      VFLogger.message(player, "hello");
-      verify(player).sendMessage("§a[VehicleFramework] §ehello");
       VFLogger.creatorLog("first");
       bukkit.when(() -> Bukkit.getPlayerExact("drefvelin")).thenReturn(player);
       VFLogger.creatorLog("offline");
-      verify(player, never()).sendMessage(contains("offline"));
+      verify(player, never()).sendMessage(anyString());
       when(player.isOnline()).thenReturn(true);
       VFLogger.creatorLog("trace");
       verify(player).sendMessage("§a[VFLogger]§e: §btrace");

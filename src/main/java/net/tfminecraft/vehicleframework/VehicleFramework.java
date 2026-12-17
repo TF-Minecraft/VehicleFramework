@@ -50,6 +50,7 @@ import net.tfminecraft.vehicleframework.tracks.TrackToolListener;
 import net.tfminecraft.vehicleframework.vehicles.controller.GroundEngineLog;
 import net.tfminecraft.vehicleframework.vehicles.handlers.TrainHandler;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.DeckListener;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public class VehicleFramework extends JavaPlugin{
 	
@@ -226,7 +227,7 @@ public class VehicleFramework extends JavaPlugin{
 	}
 	public void loadConfigs() {
 		configLoader.load(new File(getDataFolder(), "config.yml"));
-		net.tfminecraft.vehicleframework.tracks.TrackMessages.load(getDataFolder());
+		Texts.load(this);
 		trainsLoader.load(new File(getDataFolder(), "trains.yml"));
 		VFLogger.info("Loading fuel...");
 		fuelLoader.reload(new File(getDataFolder(), "fuel.yml"));
@@ -264,7 +265,6 @@ public class VehicleFramework extends JavaPlugin{
 		String[] files = {
 				"config.yml",
 				"trains.yml",
-				"messages.yml",
 				"fuel.yml",
 				"templates/weapons/gun_turret.yml",
 				"templates/weapons/aa_turret.yml",

@@ -15,6 +15,7 @@ import org.bukkit.entity.Player;
 
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.VehicleFramework;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackBuildAnimator {
 	private static final Map<UUID, Job> jobs = new ConcurrentHashMap<>();
@@ -91,7 +92,7 @@ public final class TrackBuildAnimator {
 				it.remove();
 				persist(job);
 				if (payer != null && payer.isOnline()) {
-					payer.sendMessage("§cNot enough track to finish.");
+					Texts.send(payer, "track.ran-out");
 				}
 				continue;
 			}

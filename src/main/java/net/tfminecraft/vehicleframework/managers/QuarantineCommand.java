@@ -17,6 +17,7 @@ import net.tfminecraft.vehicleframework.api.OwnershipMeta;
 import net.tfminecraft.vehicleframework.api.QuarantinedVehicle;
 import net.tfminecraft.vehicleframework.api.VehicleQuarantineSource;
 import net.tfminecraft.vehicleframework.ownership.OwnershipStore;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 /** {@code /vf admin quarantine}: vehicles the owner migration held back, from every registered source. */
 public final class QuarantineCommand {
@@ -28,7 +29,7 @@ public final class QuarantineCommand {
 		List<RegisteredServiceProvider<VehicleQuarantineSource>> sources =
 				new ArrayList<>(Bukkit.getServicesManager().getRegistrations(VehicleQuarantineSource.class));
 		if (sources.isEmpty()) {
-			sender.sendMessage("§7No quarantine list is registered. SimpleFactions registers one once it has migrated vehicle owners.");
+			Texts.send(sender, "staff.quarantine.none");
 			return;
 		}
 		List<QuarantinedVehicle> vehicles = new ArrayList<>();
@@ -37,17 +38,25 @@ public final class QuarantineCommand {
 				vehicles.addAll(source.getProvider().quarantinedVehicles());
 			} catch (RuntimeException ex) {
 				VFLogger.log("Quarantine list from " + source.getPlugin().getName() + " failed: " + ex);
-				sender.sendMessage("§c" + source.getPlugin().getName() + " could not list its quarantine; see the console.");
+				Texts.send(sender, "staff.quarantine.failed", "source", source.getPlugin().getName());
 			}
 		}
-		sender.sendMessage("§eQuarantined vehicles: §f" + vehicles.size());
+		Texts.send(sender, "staff.quarantine.list", "count", vehicles.size());
 		Optional<Map<UUID, OwnershipMeta>> known = known();
 		for (QuarantinedVehicle vehicle : vehicles) {
-			String label = known.isEmpty() ? " §8(metadata unavailable)"
-					: Optional.ofNullable(known.get().get(vehicle.vehicleId()))
-							.map(meta -> " §8" + meta.typeId() + " '" + meta.name() + "'")
-							.orElse(" §8(not stored)");
-			sender.sendMessage("§7" + vehicle.vehicleId() + label + " §f" + vehicle.owner() + " §7- " + vehicle.reason());
+			if (known.isEmpty()) {
+				Texts.send(sender, "staff.quarantine.line-no-data", "id", vehicle.vehicleId(),
+						"owner", vehicle.owner(), "reason", vehicle.reason());
+				continue;
+			}
+			OwnershipMeta meta = known.get().get(vehicle.vehicleId());
+			if (meta == null) {
+				Texts.send(sender, "staff.quarantine.line-not-stored", "id", vehicle.vehicleId(),
+						"owner", vehicle.owner(), "reason", vehicle.reason());
+				continue;
+			}
+			Texts.send(sender, "staff.quarantine.line", "id", vehicle.vehicleId(), "kind", meta.typeId(),
+					"vehicle", Texts.name(meta.name()), "owner", vehicle.owner(), "reason", vehicle.reason());
 		}
 	}
 

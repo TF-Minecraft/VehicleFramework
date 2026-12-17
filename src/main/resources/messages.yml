@@ -1,4 +1,460 @@
-rail-blocked: "<#E8706A>Blocked <#555555>| <gray>Too close to a railway"
-rail-material: "<#E8706A>You need one track piece to repair this rail."
-rail-repaired: "<#87D65C>Rail repaired."
-rail-building: "<#E8706A>Wait for track construction to finish."
+# Every text VehicleFramework shows. A key holds text, or any of type, text, channel, sound, prefix and subtitle.
+# Colours come from TLibs' message-style.yml: <text>, <val>, <accent>, <hint>, <success>, <error>, <warning>...
+# Each text can use the {placeholders} it has here. Names of vehicles, weapons, storage and fuel are in their own
+# files, and what is written on a ticket stays as it is, because players already own tickets.
+# type: denied is shown above the hotbar. A menu covers that, so refusals given while one is open are type: error.
+# sound: none means there is no sound, or the plugin plays its own.
+
+# Laying and repairing rails.
+rail-blocked: { type: denied, text: "<denied>Blocked</denied><bar><text>Too close to a railway" }
+rail-material: { type: error, sound: none, text: "You need one track piece to repair this rail." }
+rail-repaired: { type: success, text: "Rail repaired." }
+rail-building: { type: denied, text: "<denied>Wait</denied> <text>for track construction to finish" }
+
+track:
+  # The track tools.
+  start-set: { type: success, text: "Start location set." }
+  start-first: { type: denied, text: "<text><denied>Set a start location</denied> first (left click)" }
+  not-ground: { type: denied, text: "<text>Click <denied>solid ground</denied>, not grass or plants" }
+  not-track: { type: denied, text: "<text>Click <denied>existing track</denied> to start a junction" }
+  other-world: { type: denied, text: "<text>Start and end must be in <denied>the same world" }
+  need-track: { type: error, sound: none, text: "You need track in your inventory to lay rail." }
+  ran-out: { type: error, sound: none, text: "Not enough track to finish." }
+  wait: { type: denied, text: "<denied>Wait</denied> <val>{seconds}s</val> <text>before laying again" }
+  laid: { type: success, text: "Laid track from start to end. Length <val>{length}</val>." }
+  laid-branch: { type: success, text: "Laid branch. Length <val>{length}</val>." }
+  connected: { type: success, text: "Connected two tracks. Length <val>{length}</val>." }
+  junction-started: { type: success, text: "Junction started. <text>Right-click with the track layer to lay the branch." }
+  junction-removed: { type: info, text: "Removed junction turnout." }
+  junction-removed-kept: { type: info, text: "Removed junction turnout; branch track kept beyond the frog." }
+  train-on-track: { type: error, sound: none, text: "A train is on this track. <text>Move it before removing the rail." }
+  # Why track cannot be laid. Always in chat.
+  refused:
+    block: { type: error, sound: none, text: "Cannot lay track: <val>{block}</val> in the way at <val>{x}, {y}, {z}" }
+    building: { type: error, sound: none, text: "Wait for track construction to finish." }
+    other-track: { type: error, sound: none, text: "Cannot lay track: another track in the way at <val>{x}, {y}, {z}" }
+    and-more: { type: error, sound: none, text: "{reason}, and <val>{count}</val> more blocks in the way of trains." }
+    train-space: { type: error, sound: none, text: "Cannot lay track: trains need <val>{width}</val> wide by <val>{height}</val> high above the rail. <val>{block}</val> at <val>{x}, {y}, {z}</val> in the way." }
+    train-space-more: { type: error, sound: none, text: "Cannot lay track: trains need <val>{width}</val> wide by <val>{height}</val> high above the rail. <val>{block}</val> at <val>{x}, {y}, {z}</val> and <val>{count}</val> more in the way." }
+    turn-behind: { type: error, sound: none, text: "Turn is too sharp: the end is behind the track heading. <text>Pick an end ahead of the current track." }
+    turn: { type: error, sound: none, text: "Turn is too sharp (heading change <val>{degrees}</val> degrees, max <val>{max}</val>). <text>Lay a longer or gentler curve." }
+    curve: { type: error, sound: none, text: "The track can't curve onto that line from here." }
+    too-close: { type: error, sound: none, text: "Need at least <val>{min}</val> blocks (you are <val>{distance}</val>, <val>{missing}</val> more)." }
+    too-steep: { type: error, sound: none, text: "Slope is too steep (incline <val>{degrees}</val> degrees, max <val>{max}</val>, about 1 in <val>{run}</val>). <text>Need about <val>{missing}</val> more blocks of run, or a lower end." }
+    no-run: { type: error, sound: none, text: "Need at least 2 samples to lay grade." }
+    train: { type: error, sound: none, text: "A train is on this track. <text>Move it before joining here." }
+    own-end: { type: error, sound: none, text: "A branch can't join its own line's end. <text>Join it part way along instead." }
+    cost: { type: error, sound: none, text: "You need <val>{cost}</val> track to complete this connection (have <val>{have}</val>)." }
+    junction-missing: { type: error, sound: none, text: "Junction is missing." }
+    junction-stem-missing: { type: error, sound: none, text: "Junction stem track is missing." }
+    junction-branch-missing: { type: error, sound: none, text: "Junction branch is missing." }
+    junction-taken: { type: error, sound: none, text: "Junction already has a branch." }
+    junction-spacing: { type: error, sound: none, text: "Junctions must be at least <val>{blocks}</val> blocks apart along the track." }
+    junction-length: { type: error, sound: none, text: "Junction branch can be at most <val>{blocks}</val> blocks long." }
+    junction-short: { type: error, sound: none, text: "Track is too short for a junction (need <val>{blocks}</val>)." }
+
+# Cargo docks. The storage block's own window is open when a dock is marked.
+dock:
+  not-storage: { type: denied, text: "<text>Click a <denied>chest, barrel, hopper or other storage block" }
+  turned-off: { type: denied, text: "<text>Cargo docks are <denied>turned off" }
+  cannot-open: { type: error, sound: none, text: "You cannot open that, so it cannot be your cargo dock." }
+  sneaking: { type: denied, text: "<text><denied>Stop sneaking</denied> to mark a cargo dock" }
+  no-character: { type: error, sound: none, text: "You need a character to mark a cargo dock." }
+  not-yours: { type: error, sound: none, text: "This cargo dock belongs to someone else." }
+  load: { type: success, text: "Cargo dock: <val>load</val>. <text>Your tape-driven trains that stop here take items from it." }
+  unload: { type: success, text: "Cargo dock: <val>unload</val>. <text>Your tape-driven trains that stop here leave their cargo in it." }
+  removed: { type: info, text: "Cargo dock removed." }
+
+train:
+  # Coupling cars.
+  cannot-attach: { type: denied, text: "<text>This train car <denied>cannot be attached</denied> to anything" }
+  already-attached: { type: denied, text: "<text>This vehicle is <denied>already attached</denied> to something" }
+  not-a-train: { type: denied, text: "<text>That vehicle is <denied>not a train" }
+  takes-no-cars: { type: denied, text: "<text>Target train <denied>cannot have any cars</denied> attached" }
+  has-car: { type: denied, text: "<text>Target train <denied>already has a car</denied> attached" }
+  own-car: { type: denied, text: "<text>A train cannot be attached to <denied>itself or one of its own cars" }
+  attached: { type: success, text: "Connected car to train." }
+  # To the driver.
+  bumped: { type: warning, text: "Your train bumped into another and stopped." }
+  no-junction: { type: info, text: "Junction: <warning>no facing turnout</warning> ahead of the leading car" }
+  junction-far: { type: info, text: "Junction: press <accent>A/D</accent> within <val>{blocks}</val> of the leading wheels reaching the turnout" }
+  junction-locked: { type: info, text: "Junction: <warning>points locked</warning> until the whole train clears" }
+  switch-diverge: { type: info, text: "Switch: <val>diverge</val>, <val>{blocks}</val> ahead" }
+  switch-through: { type: info, text: "Switch: <val>through</val>, <val>{blocks}</val> ahead" }
+  blocked: { type: denied, text: "<denied>Blocked</denied> <text>at <val>{x}, {y}, {z}" }
+  blocked-more: { type: denied, text: "<denied>Blocked</denied> <text>at <val>{x}, {y}, {z}</val> and <val>{count}</val> more" }
+  # The alarm: a title, then a boss bar. {train} is one of the words below it.
+  collision:
+    title: "<danger>Collision warning"
+    countdown: "<alarm>{train}</alarm>: collision in <val>{seconds} s"
+    oncoming: "Oncoming train"
+    stopped: "Stopped train ahead"
+    ahead: "Train ahead"
+    behind: "Train closing from behind"
+    approaching: "Train approaching"
+
+# Throttle tapes.
+tape:
+  not-owner: { type: error, sound: none, text: "You do not own this vehicle." }
+  not-on-track: { type: denied, text: "<text>This locomotive is <denied>not on a track" }
+  no-tape: { type: denied, text: "<text>This recorder has <denied>no tape" }
+  mismatch: { type: denied, text: "<text>That tape <denied>does not match</denied> this track" }
+  already-loaded: { type: denied, text: "<text><denied>Remove the current tape</denied> first" }
+  no-item: { type: error, sound: none, text: "Could not create a recorder item." }
+  loaded: { type: success, text: "Tape loaded." }
+  removed: { type: success, text: "Tape removed." }
+  started: { type: success, text: "Recording started. <text>Drive one lap of a circuit, or out and back to this spot, heading the way you set off. Stop for <val>2</val> seconds or more where it should stop." }
+  cancelled: { type: info, text: "Recording cancelled." }
+  left-route: { type: warning, text: "Recording stopped: locomotive left the route." }
+  full: { type: warning, text: "Recording stopped: tape is full." }
+  complete: { type: success, text: "Recording complete." }
+
+# Getting in and out.
+seat:
+  server-vehicle: { type: error, sound: none, text: "This is a server vehicle." }
+  not-allowed: { type: error, sound: none, text: "The owner has not allowed you aboard this vehicle." }
+  ticket-to-board: { type: error, sound: none, text: "You need a ticket to board this vehicle." }
+  ticket-needed: { type: error, sound: none, text: "You need a ticket for this vehicle." }
+  ticket-passenger-only: { type: error, sound: none, text: "A ticket only lets you ride in a passenger seat." }
+  ejected-wait: { type: error, sound: none, text: "You cannot enter this vehicle for <val>{seconds}</val> more seconds." }
+  ejected: { type: error, sound: none, text: "You have been removed from this vehicle by the owner and cannot re-enter it for <val>60</val> seconds." }
+  eject-done: { type: success, text: "Ejected <val>{player}</val> from the vehicle." }
+  eject-self: { type: error, sound: none, text: "You cannot eject yourself." }
+  occupied: { type: error, sound: none, text: "Seat is occupied." }
+  destroyed: { type: error, sound: none, text: "The vehicle has been destroyed." }
+  mount-failed: { type: error, sound: none, text: "Could not mount this seat." }
+  reloading: { type: info, text: "Reloading the vehicle." }
+  menu-failed: { type: error, sound: none, text: "Could not open the seat menu." }
+  # The seat menu is open and covers the hotbar, so this has to reach chat too.
+  airborne: { type: warning, channel: [action_bar, chat], text: "<b>Airborne!</b> Click Dismount again within <val>2s</val> to dismount." }
+  pick-creature: { type: prompt, text: "Right-click a creature to seat it here." }
+  creature-seated: { type: success, text: "Passenger seated." }
+  creature-out: { type: info, text: "Passenger dismounted." }
+  creature-refused: { type: denied, text: "<text>That creature <denied>cannot ride</denied> in this seat" }
+  unavailable: { type: denied, text: "<text>Seat is <denied>no longer available" }
+  no-harness-room: { type: denied, text: "<text>There is <denied>no room</denied> to hitch the creature" }
+
+ticket:
+  not-enabled: { type: denied, text: "<text>Tickets are <denied>not enabled</denied> on this vehicle" }
+  created: { type: success, text: "Created a ticket for <val>{vehicle}</val>." }
+
+tow:
+  not-allowed: { type: error, sound: none, text: "The owner has not allowed you to tow this vehicle." }
+  not-allowed-hitch: { type: error, sound: none, text: "The owner has not allowed you to hitch anything to this vehicle." }
+  not-allowed-unhitch: { type: error, sound: none, text: "The owner has not allowed you to unhitch this vehicle." }
+  selected: { type: success, text: "Selected <val>{vehicle}</val> for towing. <text>Right-click a vehicle to attach it." }
+  deselected: { type: info, text: "Deselected <val>{vehicle}</val> for towing." }
+  deselected-far: { type: info, text: "Deselected <val>{vehicle}</val> for towing (too far away)." }
+  attached: { type: success, text: "Attached <val>{vehicle}</val> to <val>{target}</val>." }
+  stopped: { type: info, text: "Stopped towing." }
+  occupied: { type: denied, text: "<text>This vehicle is <denied>already towing</denied> something" }
+  too-far: { type: denied, text: "<text>This vehicle is <denied>too far away" }
+  cannot-tow: { type: denied, text: "<text>This vehicle <denied>cannot tow</denied> anything" }
+  cannot-be-towed: { type: denied, text: "<text>This vehicle <denied>cannot be towed" }
+
+skin:
+  not-allowed: { type: error, sound: none, text: "The owner has not allowed you to paint this vehicle." }
+  not-yours: { type: error, sound: none, text: "You do not own this skin." }
+  current: { type: error, sound: none, text: "Already using this skin." }
+  unavailable: { type: error, sound: none, text: "That skin is not available." }
+  failed: { type: error, sound: none, text: "Could not change skin." }
+
+storage:
+  not-allowed: { type: error, sound: none, text: "That item cannot be stored here." }
+
+repair:
+  flying: { type: denied, text: "<text><denied>Cannot repair</denied> while flying" }
+  moving: { type: denied, text: "<text><denied>Cannot repair</denied> while moving" }
+  not-mechanic: { type: denied, text: "<text>You are <denied>not in a mechanic seat" }
+  part-busy: { type: error, sound: none, text: "Component is already under repair." }
+  weapon-busy: { type: error, sound: none, text: "Weapon is already under repair." }
+  busy: { type: error, sound: none, text: "You are already repairing something." }
+  cancelled: { type: error, sound: none, text: "Repairing cancelled." }
+  done: { type: success, text: "Repaired <val>{part}</val>." }
+
+engine:
+  no-fuel: { type: error, sound: none, text: "<accent>[{engine}]</accent> No fuel!" }
+  starting: { type: info, text: "<accent>[{engine}]</accent> starting..." }
+  started: { type: success, text: "<accent>[{engine}]</accent> started!" }
+  failed: { type: error, sound: none, text: "<accent>[{engine}]</accent> failed!" }
+
+fuel:
+  wrong: { type: error, sound: none, text: "This vehicle only accepts <val>{fuel}</val> as fuel." }
+  state: { type: denied, text: "<text><denied>Cannot refuel</denied> in the {state} state" }
+  full: { type: denied, text: "<text>Fuel tank is <denied>full" }
+  running: { type: denied, text: "<text><denied>Cannot refuel</denied> while the engine is on" }
+  filled: { type: success, text: "Fuel: <val>{fuel}/{capacity}" }
+
+weapon:
+  # Titles under the crosshair.
+  reloading: "<working>Reloading:</working> <val>{seconds}s"
+  reloaded: "<ready>Reloaded!"
+  loaded: { type: success, text: "Loaded ammunition: <val>{ammo}" }
+  no-ammo: { type: denied, text: "<denied>No ammo" }
+  already-loaded: { type: denied, text: "<text>Weapon <denied>already loaded" }
+  already-reloading: { type: denied, text: "<denied>Already reloading" }
+  reload-state: { type: denied, text: "<text><denied>Cannot reload</denied> in the {state} state" }
+  wrong-ammo: { type: error, sound: none, text: "Cannot use <val>{ammo}</val> for this weapon." }
+  need-ammo: { type: error, sound: none, text: "You need <val>{count}</val> of that ammunition to reload this weapon." }
+  broken: { type: warning, text: "The <val>{weapon}</val> is broken and won't move. A mechanic needs to repair it." }
+
+ownership:
+  need-character: { type: error, sound: none, text: "You need an active character to do that." }
+  disabled: { type: error, sound: none, text: "Vehicle ownership is turned off on this server." }
+  unavailable: { type: error, sound: none, text: "Vehicle ownership changes are unavailable right now." }
+  not-owner: { type: error, sound: none, text: "You do not own this vehicle." }
+  not-allowed: { type: error, sound: none, text: "You cannot change that on this vehicle." }
+  server-access: { type: error, sound: none, text: "Server vehicles have no whitelist, tickets or group access." }
+  save-failed: { type: error, sound: none, text: "Could not save the change. Nothing was changed." }
+  session-changed: { type: error, sound: none, text: "Your character changed, so nothing was done." }
+  vehicle-gone: { type: error, sound: none, text: "That vehicle is no longer here, so nothing was done." }
+  action-cancelled: { type: error, sound: none, text: "Your pending vehicle action was cancelled." }
+  removed: { type: info, text: "Ownership of <val>{vehicle}</val> has been removed." }
+  no-single-match: { type: error, sound: none, text: "No single living character is called <val>{name}</val>." }
+  typed-names-off: { type: error, sound: none, text: "Typed character names are not available on this server." }
+  # Naming with a name tag: a title, then chat.
+  rename-title: "<warning>Type the <accent>name</accent> in chat"
+  renamed: { type: success, text: "Renamed the vehicle to <val>{vehicle}" }
+  rename-expired: { type: error, sound: none, text: "Naming timed out." }
+  whitelist-type-player: { type: prompt, text: "Type the player name in chat to add them to the whitelist. Type <accent>cancel</accent> to abort." }
+  whitelist-type-character: { type: prompt, text: "Type the character's name in chat to add them to the whitelist. Type <accent>cancel</accent> to abort." }
+  whitelist-cancelled: { type: info, text: "Cancelled." }
+  whitelist-expired: { type: error, sound: none, text: "Whitelist entry timed out." }
+  whitelist-added: { type: success, text: "Added <val>{name}</val> to the whitelist." }
+  whitelist-removed: { type: info, text: "Removed <val>{name}</val> from the whitelist." }
+  whitelist-already: { type: error, sound: none, text: "<val>{name}</val> is already on the whitelist." }
+  whitelist-other-character: { type: error, sound: none, text: "That player is no longer playing the same character." }
+  always-admits: { type: info, text: "This vehicle always admits its {group}." }
+  # What stands in for a name when there is none.
+  owner:
+    server: "Server"
+    nobody: "nobody"
+    no-leader: "no leader"
+    unknown: "an unknown character"
+
+# /vf for everyone.
+command:
+  not-in-vehicle: { type: error, sound: none, text: "You are not in a vehicle." }
+  no-vehicles: { type: info, text: "You do not own any vehicles." }
+  vehicles: { type: list, text: "<header>Your vehicles:" }
+  vehicle: { type: list, text: "<bullet><accent>{vehicle}</accent> - <val>{world} {x}, {y}, {z}" }
+  vehicle-stored: { type: list, text: "<bullet><accent>{vehicle}</accent> - location unknown (stored)" }
+  keybinds: { type: list, text: "<header>Keybinds for state:</header> <val>{state}" }
+  keybind: { type: list, text: "<bullet><accent>{key}</accent> - {action}" }
+
+# Keys and what they do, in /vf keybinds.
+key:
+  w: "W"
+  a: "A"
+  s: "S"
+  d: "D"
+  swap: "Swap Hands"
+  right-click: "Right Click"
+  left-click: "Left Click"
+  shift-right-click: "Shift + Right Click"
+  shift-left-click: "Shift + Left Click"
+  space: "Space"
+  space-w: "Space + W"
+  space-a: "Space + A"
+  space-s: "Space + S"
+  space-d: "Space + D"
+  shift: "Shift"
+  shift-w: "Shift + W"
+  shift-a: "Shift + A"
+  shift-s: "Shift + S"
+  shift-d: "Shift + D"
+input:
+  throttle-up: "Speed Up"
+  throttle-down: "Speed Down"
+  turn-left: "Turn Left"
+  turn-right: "Turn Right"
+  turn-left-local: "Turn Left"
+  turn-right-local: "Turn Right"
+  junction-left: "Junction Left"
+  junction-right: "Junction Right"
+  seat-selection: "Seat Selection"
+  move: "Move"
+  forward: "Forward"
+  backward: "Backward"
+  up: "Up"
+  down: "Down"
+  pitch-down: "Pitch Down"
+  pitch-up: "Pitch Up"
+  roll-left: "Roll Left"
+  roll-right: "Roll Right"
+  weapon-up: "Weapon Aim Up"
+  weapon-down: "Weapon Aim Down"
+  weapon-left: "Weapon Aim Left"
+  weapon-right: "Weapon Aim Right"
+  weapon-reload: "Weapon Reload"
+  weapon-shoot: "Weapon Shoot"
+  weapon-reload-and-shoot: "Reload & Shoot"
+  weapon-switch: "Switch Weapon"
+  lights: "Toggle Lights"
+  horn: "Horn"
+  none: "None"
+
+# The health and fire of a part, in the sidebar and the repair menu.
+part:
+  health:
+    best: "Health: <success>{percent}%"
+    good: "Health: <success>{percent}%"
+    worn: "Health: <warning>{percent}%"
+    poor: "Health: <error>{percent}%"
+    critical: "Health: <alarm>{percent}%"
+  fire:
+    small: "<warning>Small Fire:</warning> <val>{percent}%"
+    large: "<error>Widespread Fire!:</error> <val>{percent}%"
+    massive: "<alarm>Massive Fire!!:</alarm> <val>{percent}%"
+
+# The sidebar. Its title is the vehicle's name.
+sidebar:
+  divider: "<sep>=-=-=-=-=-=-=-=-=-=-="
+  vehicle: "Type: <val>{type}"
+  part: "<accent>{part}:"
+  health: "- {health}"
+  throttle: "- {throttle}: <val>{percent}%"
+  fuel: "- Fuel: <val>{percent}%"
+  power: "- Power: <val>{power}"
+  gear: "- Gear: <val>{gear}"
+  overdrive: "- Overdrive: <ready>Ready (W > 100%)"
+  overdrive-left: "- Overdrive left: <val>{seconds}s"
+  overdrive-cooldown: "- Overdrive cooldown: <val>{seconds}s"
+  sinking: "<danger>Sinking!</danger> <val>{percent}%"
+  weapon: "<accent>Weapon:</accent> <val>{weapon}"
+  ammo: "<val>{ammo} x{count}"
+
+# In a menu icon the first line is the name and the rest is the lore.
+menu:
+  seats:
+    title: "Select Seat"
+    free: "<success>{seat}"
+    taken: "<warning>{seat}"
+    seat: "Type: <val>{type}"
+    passenger: "Passenger: <val>{creature}\n\n<hint>Click to dismount the passenger"
+    no-passenger: "\n<hint>Click to choose a passenger to seat here"
+    storage: "\nStorage: <val>{storage}"
+    vehicle: "Type: <val>{type}"
+    hold: "<accent>{storage}\n<hint>Click to open"
+    dismount: "<error>Dismount"
+    ownership: "<accent>Ownership Settings\n<hint>Click to manage ownership"
+  repair:
+    title: "Repair Vehicle"
+    tool: "<accent>Repair Tool\n{chosen}\nUsed to repair damage to components\n\nClick on components to repair them"
+    water: "<accent>Water Bucket\n{chosen}\nUsed to put out fires\n\nClick on components to put out fires"
+    selected: "<success>Selected"
+    select: "<hint>Click to select"
+    part: "<accent>{part}"
+    repairing: "\n<working>Repairing:</working> <val>{time}"
+  skins:
+    title: "Select Skin"
+    current: "<warning>{skin}"
+    available: "<success>{skin}"
+    current-note: "Current skin"
+  ownership:
+    title: "Ownership Settings"
+    whitelist-on: "<success>Whitelisting: ON\nWhen enabled only whitelisted players can enter\n\n<hint>Click to toggle"
+    whitelist-off: "Whitelisting: OFF\nWhen enabled only whitelisted players can enter\n\n<hint>Click to toggle"
+    add-nearby: "<accent>Add to Whitelist\n<hint>Click to pick a nearby player"
+    add-typed: "<accent>Add to Whitelist\n<hint>Click, then type a player name in chat"
+    view: "<accent>View Whitelist\nPlayers on whitelist: <val>{count}\n<hint>Click to manage whitelist"
+    tickets-on: "<success>Tickets: ON\nWhen enabled, passenger seats need a ticket\nA ticket never opens the other seats\nOwner right-clicks with the ticket item to mint\n\n<hint>Click to toggle"
+    tickets-off: "Tickets: OFF\nWhen enabled, passenger seats need a ticket\nA ticket never opens the other seats\nOwner right-clicks with the ticket item to mint\n\n<hint>Click to toggle"
+    remove: "<error>Remove Ownership\nResets the owner of this vehicle to none"
+    owner: "Owner: <val>{owner}"
+    # {members} is one of the texts below, {its} is {group} in small letters.
+    group-on: "<success>{group}: ON\n{members}\nCounts only while whitelisting is on\n\n<hint>Click to toggle"
+    group-off: "{group}: OFF\n{members}\nCounts only while whitelisting is on\n\n<hint>Click to toggle"
+    group-always: "<success>{group}: ALWAYS ON\n{members}\nCounts only while whitelisting is on\n\nThis vehicle always admits its {its}"
+    no-guild: "The owner is not in a guild"
+    no-faction: "The owner is not in a faction"
+    group:
+      faction: "Faction"
+      guild: "Guild"
+      ally: "Allies"
+      vassal: "Vassals"
+    members:
+      faction: "Members of <val>{name}</val> may board"
+      guild: "Members of <val>{name}</val> may board"
+      ally: "Factions allied with <val>{name}</val> may board"
+      vassal: "Direct vassals of <val>{name}</val> may board"
+  whitelist:
+    title: "Whitelist"
+    entry: "<accent>{name}\n<error>Click to remove from whitelist"
+    entry-staff: "<accent>{name}\nAccount: <val>{account}\n<error>Click to remove from whitelist"
+    entry-old: "<muted>{name}\nOld entry: no longer grants access\n<error>Click to remove from whitelist"
+  add:
+    title: "Add to Whitelist"
+    candidate: "<accent>{name}\n<hint>Click to add to the whitelist"
+    nobody: "Nobody nearby\nPlayers within 16 blocks or aboard show here"
+    typed: "<accent>Type a Name\n<hint>Click, then type a character name in chat"
+
+# Staff only. These name the plugin.
+staff:
+  no-permission: { type: error, sound: none, text: "You do not have access to this command!" }
+  players-only: { type: error, sound: none, text: "Only players can use this command." }
+  ammo: { type: staff, text: "Giving ammo." }
+  radius: { type: staff, text: "<error>Please enter a valid number for the radius." }
+  killed: { type: staff, text: "Killed <val>{vehicle}" }
+  killed-total: { type: staff, text: "Killed <val>{count}</val> entities within <val>{radius}</val> blocks." }
+  destroyed: { type: staff, text: "Removed." }
+  reloading: { type: staff, text: "Reloading..." }
+  reloaded: { type: staff, text: "Reload complete!" }
+  reload-problems: { type: staff, text: "<warning>Some texts in messages.yml could not be used. Check the server log." }
+  skins: { type: staff, text: "Loaded <val>{count}</val> player skin(s)." }
+  skins-skipped: { type: staff, text: "Loaded <val>{count}</val> player skin(s), skipped <val>{skipped}</val> (see log)." }
+  skins-failed: { type: staff, text: "<error>Could not read {file}; kept the loaded player skins." }
+  server:
+    usage: { type: usage, text: "Usage: <accent>/vf server [list]" }
+    list: { type: staff, text: "<header>Server vehicles:" }
+    click: { type: staff, text: "Right-click a vehicle within 60 seconds to make it a server vehicle." }
+    already: { type: staff, text: "<error>That is already a server vehicle." }
+    done: { type: staff, text: "<val>{vehicle}</val> is now a server vehicle." }
+    expired: { type: staff, text: "<error>Server vehicle action expired." }
+  takeover:
+    usage: { type: usage, text: "Usage: <accent>/vf takeover [character name | id:<character uuid>]" }
+    names-mode: { type: staff, text: "<error>This server identifies owners by account name, so a takeover is always for yourself: use /vf takeover." }
+    not-an-id: { type: staff, text: "<val>{id}</val> <error>is not a character ID. Use id:<character uuid>." }
+    unknown-id: { type: staff, text: "<error>No character has the ID <val>{id}</val>." }
+    click: { type: staff, text: "Right-click a vehicle within 60 seconds to claim ownership." }
+    click-for: { type: staff, text: "Right-click a vehicle within 60 seconds to give it to <val>{name}</val>." }
+    done: { type: staff, text: "You are now the owner of <val>{vehicle}</val>." }
+    done-for: { type: staff, text: "<val>{vehicle}</val> now belongs to <val>{name}</val>." }
+    expired: { type: staff, text: "<error>Takeover expired." }
+  quarantine:
+    none: { type: staff, text: "No quarantine list is registered. SimpleFactions registers one once it has migrated vehicle owners." }
+    failed: { type: staff, text: "<error>{source} could not list its quarantine; see the console." }
+    list: { type: staff, text: "Quarantined vehicles: <val>{count}" }
+    line: { type: list, text: "<bullet>{id} <muted>{kind} '{vehicle}'</muted> <val>{owner}</val> - {reason}" }
+    line-no-data: { type: list, text: "<bullet>{id} <muted>(metadata unavailable)</muted> <val>{owner}</val> - {reason}" }
+    line-not-stored: { type: list, text: "<bullet>{id} <muted>(not stored)</muted> <val>{owner}</val> - {reason}" }
+  track:
+    usage: { type: usage, text: "<accent>/vf track start|end|list|info|particles|clearance|dump|delete|bind|unbind|resync" }
+    usage-delete: { type: usage, text: "Usage: <accent>/vf track delete <uuid>" }
+    none: { type: staff, text: "No tracks in this world." }
+    list: { type: staff, text: "<header>Tracks:" }
+    line: { type: list, text: "<bullet><accent>{id}</accent> samples={samples} length={length}" }
+    info: { type: staff, text: "Track <accent>{id}" }
+    info-line: { type: list, text: "<bullet>samples={samples} length={length} loop={loop}" }
+    not-nearby: { type: staff, text: "<error>No track nearby (8 blocks) or unknown id." }
+    particles: { type: staff, text: "Showed <val>{samples}</val> samples." }
+    no-displays: { type: staff, text: "<error>Track displays are not running." }
+    clearance-world: { type: staff, text: "<error>That track is in {world}. Run this from that world." }
+    clearance-free: { type: staff, text: "<success>Nothing in the way of trains ({width} wide by {height} high above the rail)." }
+    clearance-blocked: { type: staff, text: "<error>{count} blocks in the way of trains ({width} wide by {height} high above the rail). Outlined the nearest {shown} for a minute." }
+    clearance-stretch: { type: list, text: "<bullet>{count} blocks from {x}, {y}, {z} ({from} to {to} along the track)" }
+    clearance-more: { type: list, text: "<bullet>and {count} smaller stretches." }
+    clearance-unloaded: { type: list, text: "<bullet>Did not check {count} blocks of track in unloaded chunks." }
+    dump-disabled: { type: staff, text: "<error>Enable debug-logging in trains.yml first." }
+    dump: { type: staff, text: "Wrote spline dump to logs/track.log (DUMP / SPLINE / PT / JUNCTION)." }
+    no-train: { type: staff, text: "<error>No train (sit in one or stand close)." }
+    no-track: { type: staff, text: "<error>No track nearby or unknown id." }
+    bound: { type: staff, text: "Bound to track <accent>{id}" }
+    bind-failed: { type: staff, text: "<error>Could not bind to track." }
+    unbound: { type: staff, text: "Unbound from track." }
+    bad-id: { type: staff, text: "<error>Invalid uuid." }
+    deleted: { type: staff, text: "Deleted track <accent>{id}" }
+    unknown: { type: staff, text: "<error>Unknown track." }
+    resync-none: { type: staff, text: "Track displays already match config (no loaded chunks)." }
+    resync: { type: staff, text: "Resyncing track displays in <val>{count}</val> loaded chunks." }
+    resynced: { type: staff, text: "Track display resync finished." }

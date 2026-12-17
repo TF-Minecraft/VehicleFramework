@@ -15,7 +15,9 @@ import static org.mockito.Mockito.withSettings;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -96,13 +98,15 @@ class TrackedCarIndexTest {
 		} finally {
 			repository.close();
 		}
-		// When the indexes cannot be rebuilt either, both failures are kept with the original.
+		// When the rollback and both index rebuilds fail too, every failure is kept with the original.
 		VehicleRepository closing = VehicleRepository.open(tempDir.resolve("closing.db").toFile());
 		RuntimeException failure = assertThrows(RuntimeException.class, () -> closing.runInTransaction(() -> {
 			closing.close();
 			throw new IllegalStateException("rollback");
 		}));
-		assertEquals(2, failure.getSuppressed().length);
+		assertEquals(3, failure.getSuppressed().length);
+		assertEquals(3, Set.copyOf(List.of(failure.getSuppressed())).size());
+		assertTrue(Stream.of(failure.getSuppressed()).anyMatch(kept -> "rollback".equals(kept.getMessage())));
 	}
 
 	@Test

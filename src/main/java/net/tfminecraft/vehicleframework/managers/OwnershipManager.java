@@ -55,6 +55,7 @@ import net.tfminecraft.vehicleframework.ownership.PendingActions.Pending;
 import net.tfminecraft.vehicleframework.ownership.PendingActions.Target;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 /**
  * Claims, the ownership and whitelist menus, takeovers and the chat actions behind them. Every
@@ -62,15 +63,7 @@ import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
  */
 public class OwnershipManager implements Listener {
 	public static final double PICKER_RADIUS = 16.0;
-	public static final String NO_SINGLE_MATCH = "§cNo single living character is called §f%s§c.";
-	public static final String TYPED_NAMES_OFF = "§cTyped character names are not available on this server.";
-	public static final String SESSION_CHANGED = "§cYour character changed, so nothing was done.";
-	public static final String VEHICLE_GONE = "§cThat vehicle is no longer here, so nothing was done.";
 	public static final String ID_PREFIX = "id:";
-	public static final String TAKEOVER_USAGE = "§cUsage: /vf takeover [character name | id:<character uuid>]";
-	public static final String NAMES_MODE_TAKEOVER = "§cThis server identifies owners by account name, so a takeover is always for yourself: use /vf takeover.";
-	public static final String NOT_AN_ID = "§f%s§c is not a character ID. Use id:<character uuid>.";
-	public static final String UNKNOWN_ID = "§cNo character has the ID §f%s§c.";
 
 	private final VehicleManager vehicles;
 	private final OwnershipGUIManager gui = new OwnershipGUIManager();
@@ -111,7 +104,7 @@ public class OwnershipManager implements Listener {
 	public void startTakeover(Player p, String targetName) {
 		Outcome<Actor> actor = OwnershipActions.actor(p);
 		if (actor.refusal() != null) {
-			p.sendMessage(actor.refusal());
+			Texts.send(p, actor.refusal());
 			return;
 		}
 		Target target;
@@ -127,42 +120,42 @@ public class OwnershipManager implements Listener {
 		pending.cancel(p, Kind.SERVER);
 		pending.start(p, Kind.TAKEOVER, null, actor.value().session(), target);
 		if (target.name() == null) {
-			p.sendMessage("§aRight-click a vehicle within 60 seconds to claim ownership.");
+			Texts.send(p, "staff.takeover.click");
 		} else {
-			p.sendMessage("§aRight-click a vehicle within 60 seconds to give it to §e" + target.name() + "§a.");
+			Texts.send(p, "staff.takeover.click-for", "name", target.name());
 		}
 	}
 
 	/** Resolves a named takeover target, telling the player why when it cannot. */
 	private Optional<Target> takeoverTarget(Player p, String target) {
 		if (target.isEmpty()) {
-			p.sendMessage(TAKEOVER_USAGE);
+			Texts.send(p, "staff.takeover.usage");
 			return Optional.empty();
 		}
 		if (!OwnershipMode.characters()) {
-			p.sendMessage(NAMES_MODE_TAKEOVER);
+			Texts.send(p, "staff.takeover.names-mode");
 			return Optional.empty();
 		}
 		Optional<UUID> id = characterId(target);
 		if (id.isPresent() || target.regionMatches(true, 0, ID_PREFIX, 0, ID_PREFIX.length())) {
 			if (id.isEmpty()) {
-				p.sendMessage(String.format(NOT_AN_ID, target));
+				Texts.send(p, "staff.takeover.not-an-id", "id", target);
 				return Optional.empty();
 			}
 			Optional<CharacterInfo> info = CharacterLookup.info(id.get());
 			if (info.isEmpty()) {
-				p.sendMessage(String.format(UNKNOWN_ID, id.get()));
+				Texts.send(p, "staff.takeover.unknown-id", "id", id.get());
 				return Optional.empty();
 			}
 			return Optional.of(target(info.get()));
 		}
 		if (!CharacterLookup.typedNamesAvailable()) {
-			p.sendMessage(TYPED_NAMES_OFF);
+			Texts.send(p, "ownership.typed-names-off");
 			return Optional.empty();
 		}
 		Optional<CharacterInfo> found = single(target);
 		if (found.isEmpty()) {
-			p.sendMessage(String.format(NO_SINGLE_MATCH, target));
+			Texts.send(p, "ownership.no-single-match", "name", target);
 			return Optional.empty();
 		}
 		return Optional.of(target(found.get()));
@@ -218,16 +211,16 @@ public class OwnershipManager implements Listener {
 		}
 		Pending action = taken.get();
 		if (!Permissions.isAdmin(p)) {
-			p.sendMessage(OwnershipActions.NOT_ALLOWED);
+			Texts.send(p, OwnershipActions.NOT_ALLOWED);
 			return true;
 		}
 		if (!PendingActions.stillCurrent(action)) {
-			p.sendMessage(SESSION_CHANGED);
+			Texts.send(p, "ownership.session-changed");
 			return true;
 		}
 		Outcome<Actor> actor = OwnershipActions.actor(p);
 		if (actor.refusal() != null) {
-			p.sendMessage(actor.refusal());
+			Texts.send(p, actor.refusal());
 			return true;
 		}
 		Target target = action.target();
@@ -236,9 +229,11 @@ public class OwnershipManager implements Listener {
 				: OwnershipReason.TAKEOVER;
 		Result result = write(actor.value(), v, reason, target.character(), null, owned(target.ownerValue()));
 		if (result == Result.OK) {
-			p.sendMessage(target.name() == null
-					? "§aYou are now the owner of §e" + v.getName() + "§a."
-					: "§e" + v.getName() + "§a now belongs to §e" + target.name() + "§a.");
+			if (target.name() == null) {
+				Texts.send(p, "staff.takeover.done", "vehicle", Texts.name(v.getName()));
+			} else {
+				Texts.send(p, "staff.takeover.done-for", "vehicle", Texts.name(v.getName()), "name", target.name());
+			}
 		}
 		return true;
 	}
@@ -247,12 +242,12 @@ public class OwnershipManager implements Listener {
 	public void startServer(Player p) {
 		Outcome<Actor> actor = OwnershipActions.actor(p);
 		if (actor.refusal() != null) {
-			p.sendMessage(actor.refusal());
+			Texts.send(p, actor.refusal());
 			return;
 		}
 		pending.cancel(p, Kind.TAKEOVER);
 		pending.start(p, Kind.SERVER, null, actor.value().session(), null);
-		p.sendMessage("§aRight-click a vehicle within 60 seconds to make it a server vehicle.");
+		Texts.send(p, "staff.server.click");
 	}
 
 	/** Applies a pending server conversion through the ownership event and persistence pipeline. */
@@ -260,21 +255,21 @@ public class OwnershipManager implements Listener {
 		Optional<Pending> taken = pending.take(p, Kind.SERVER);
 		if (taken.isEmpty()) return false;
 		if (!Permissions.isAdmin(p)) {
-			p.sendMessage(OwnershipActions.NOT_ALLOWED);
+			Texts.send(p, OwnershipActions.NOT_ALLOWED);
 			return true;
 		}
 		if (!PendingActions.stillCurrent(taken.get())) {
-			p.sendMessage(SESSION_CHANGED);
+			Texts.send(p, "ownership.session-changed");
 			return true;
 		}
 		Outcome<Actor> actor = OwnershipActions.actor(p);
 		if (actor.refusal() != null) {
-			p.sendMessage(actor.refusal());
+			Texts.send(p, actor.refusal());
 			return true;
 		}
 		String previousOwner = v.getOwnerData().getOwner();
 		if (VehicleOwners.isServer(previousOwner)) {
-			p.sendMessage("§cThat is already a server vehicle.");
+			Texts.send(p, "staff.server.already");
 			return true;
 		}
 		if (write(actor.value(), v, OwnershipReason.SERVER, null, null, data -> {
@@ -286,7 +281,7 @@ public class OwnershipManager implements Listener {
 		}) == Result.OK) {
 			// Windows opened before the conversion would otherwise keep bypassing server access.
 			v.closeStorage();
-			p.sendMessage("§e" + v.getName() + "§a is now a server vehicle.");
+			Texts.send(p, "staff.server.done", "vehicle", Texts.name(v.getName()));
 			net.tfminecraft.vehicleframework.VFLogger.info("server-owned " + v.getUUID() + " (" + v.getId()
 					+ ") by " + p.getName() + ": " + previousOwner + " -> server");
 		}
@@ -294,15 +289,14 @@ public class OwnershipManager implements Listener {
 	}
 
 	/** Starts renaming with a name tag. */
-	@SuppressWarnings("deprecation")
 	public void startRename(Player p, ActiveVehicle v) {
 		CharacterSession session = OwnershipAccess.session(p).orElse(null);
 		if (OwnershipMode.characters() && session == null) {
-			p.sendMessage(OwnershipActions.NEED_CHARACTER);
+			Texts.send(p, OwnershipActions.NEED_CHARACTER);
 			return;
 		}
 		pending.start(p, Kind.RENAME, v, session, null);
-		p.sendTitle("", "§eType the §aName §ein chat", 10, 80, 10);
+		Texts.title(p, null, Texts.part("ownership.rename-title"), 10, 80, 10);
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1f);
 	}
 
@@ -322,7 +316,7 @@ public class OwnershipManager implements Listener {
 		if (v == null) return;
 		Player p = (Player) e.getWhoClicked();
 		if (VehicleOwners.isServer(v.getOwnerData().getOwner()) && e.getSlot() != 6) {
-			p.sendMessage(OwnershipActions.SERVER_ACCESS);
+			Texts.send(p, OwnershipActions.SERVER_ACCESS);
 			return;
 		}
 		switch (e.getSlot()) {
@@ -347,7 +341,7 @@ public class OwnershipManager implements Listener {
 					if (OwnershipMode.characters()) data.setWhiteList(new ArrayList<>());
 				})) {
 					p.closeInventory();
-					p.sendMessage("§7Ownership of §f" + v.getName() + "§7 has been removed.");
+					Texts.send(p, "ownership.removed", "vehicle", Texts.name(v.getName()));
 				}
 			}
 			case 8 -> {
@@ -363,7 +357,7 @@ public class OwnershipManager implements Listener {
 	private void toggleGroup(Player p, ActiveVehicle v, AccessGroup group, Inventory menu) {
 		if (!Cache.allowWhitelist || GroupAccess.service().isEmpty()) return;
 		if (GroupAccess.alwaysOpen(v).contains(group)) {
-			p.sendMessage("§7This vehicle always admits its " + OwnershipGUIManager.groupLabel(group).toLowerCase(Locale.ROOT) + ".");
+			Texts.send(p, "ownership.always-admits", "group", OwnershipGUIManager.groupLabel(group).toLowerCase(Locale.ROOT));
 			return;
 		}
 		if (change(p, v, group.toggle(), null, null, data -> data.toggleAccessGroup(group))) {
@@ -386,7 +380,7 @@ public class OwnershipManager implements Listener {
 		if (entry == null) return;
 		CharacterRef target = VehicleOwners.parseWhitelistEntry(entry).map(WhitelistEntry::character).orElse(null);
 		if (change(p, v, OwnershipReason.WHITELIST_REMOVE, target, entry, data -> data.removeFromWhiteList(entry))) {
-			p.sendMessage("§eRemoved §f" + entryName(entry) + "§e from the whitelist.");
+			Texts.send(p, "ownership.whitelist-removed", "name", entryName(entry));
 			gui.whitelistGui(e.getView().getTopInventory(), p, v, false);
 		}
 	}
@@ -411,7 +405,7 @@ public class OwnershipManager implements Listener {
 		if (candidate.isEmpty()) return;
 		CharacterSession session = candidate.get().session();
 		if (!CharacterLookup.isCurrent(session)) {
-			p.sendMessage("§cThat player is no longer playing the same character.");
+			Texts.send(p, "ownership.whitelist-other-character");
 			gui.pickerGui(p, v, candidates(v));
 			return;
 		}
@@ -448,7 +442,7 @@ public class OwnershipManager implements Listener {
 	@EventHandler
 	public void sessionEnd(CharacterSessionEndEvent e) {
 		if (pending.clear(e.getPlayer())) {
-			e.getPlayer().sendMessage("§cYour pending vehicle action was cancelled.");
+			Texts.send(e.getPlayer(), "ownership.action-cancelled");
 		}
 	}
 
@@ -456,7 +450,7 @@ public class OwnershipManager implements Listener {
 		if (!Cache.allowWhitelist) return;
 		Optional<String> refused = OwnershipActions.refusal(p, v, OwnershipReason.WHITELIST_ADD);
 		if (refused.isPresent()) {
-			p.sendMessage(refused.get());
+			Texts.send(p, refused.get());
 			return;
 		}
 		if (OwnershipMode.characters()) {
@@ -465,43 +459,43 @@ public class OwnershipManager implements Listener {
 		}
 		p.closeInventory();
 		pending.start(p, Kind.WHITELIST_ADD, v, null, null);
-		p.sendMessage("§aType the player name in chat to add them to the whitelist. Type §ccancel §ato abort.");
+		Texts.send(p, "ownership.whitelist-type-player");
 	}
 
 	private void startTypedAdd(Player p, ActiveVehicle v) {
 		if (!CharacterLookup.typedNamesAvailable()) {
-			p.sendMessage(TYPED_NAMES_OFF);
+			Texts.send(p, "ownership.typed-names-off");
 			return;
 		}
 		Optional<String> refused = OwnershipActions.refusal(p, v, OwnershipReason.WHITELIST_ADD);
 		if (refused.isPresent()) {
-			p.sendMessage(refused.get());
+			Texts.send(p, refused.get());
 			return;
 		}
 		p.closeInventory();
 		pending.start(p, Kind.WHITELIST_ADD, v, OwnershipAccess.session(p).orElse(null), null);
-		p.sendMessage("§aType the character's name in chat to add them to the whitelist. Type §ccancel §ato abort.");
+		Texts.send(p, "ownership.whitelist-type-character");
 	}
 
 	private void applyWhitelistAdd(Player p, Pending action, String message) {
 		if (message.equalsIgnoreCase("cancel")) {
-			p.sendMessage("§cCancelled.");
+			Texts.send(p, "ownership.whitelist-cancelled");
 			return;
 		}
 		if (!PendingActions.stillCurrent(action)) {
-			p.sendMessage(SESSION_CHANGED);
+			Texts.send(p, "ownership.session-changed");
 			return;
 		}
 		ActiveVehicle v = action.vehicle();
 		if (!stillLoaded(v)) {
-			p.sendMessage(VEHICLE_GONE);
+			Texts.send(p, "ownership.vehicle-gone");
 			return;
 		}
 		String name = message.trim();
 		if (OwnershipMode.characters()) {
 			Optional<CharacterInfo> found = single(name);
 			if (found.isEmpty()) {
-				p.sendMessage(String.format(NO_SINGLE_MATCH, name));
+				Texts.send(p, "ownership.no-single-match", "name", name);
 				return;
 			}
 			addCharacter(p, v, found.get().ref(), found.get().name());
@@ -509,11 +503,11 @@ public class OwnershipManager implements Listener {
 		}
 		String entry = VehicleOwners.LEGACY_PREFIX + name;
 		if (v.getOwnerData().getWhiteList().contains(entry)) {
-			p.sendMessage("§c" + name + " is already on the whitelist.");
+			Texts.send(p, "ownership.whitelist-already", "name", name);
 			return;
 		}
 		if (change(p, v, OwnershipReason.WHITELIST_ADD, null, entry, data -> data.addToWhiteList(entry))) {
-			p.sendMessage("§aAdded §f" + name + "§a to the whitelist.");
+			Texts.send(p, "ownership.whitelist-added", "name", name);
 		}
 	}
 
@@ -521,13 +515,13 @@ public class OwnershipManager implements Listener {
 		for (String existing : v.getOwnerData().getWhiteList()) {
 			Optional<WhitelistEntry> parsed = VehicleOwners.parseWhitelistEntry(existing);
 			if (parsed.isPresent() && parsed.get().character().characterId().equals(character.characterId())) {
-				p.sendMessage("§c" + name + " is already on the whitelist.");
+				Texts.send(p, "ownership.whitelist-already", "name", name);
 				return false;
 			}
 		}
 		String entry = VehicleOwners.whitelistEntry(character, name);
 		if (change(p, v, OwnershipReason.WHITELIST_ADD, character, entry, data -> data.addToWhiteList(entry))) {
-			p.sendMessage("§aAdded §f" + name + "§a to the whitelist.");
+			Texts.send(p, "ownership.whitelist-added", "name", name);
 			return true;
 		}
 		return false;
@@ -535,16 +529,16 @@ public class OwnershipManager implements Listener {
 
 	private void applyRename(Player p, Pending action, String message) {
 		if (!PendingActions.stillCurrent(action)) {
-			p.sendMessage(SESSION_CHANGED);
+			Texts.send(p, "ownership.session-changed");
 			return;
 		}
 		ActiveVehicle v = action.vehicle();
 		if (!stillLoaded(v)) {
-			p.sendMessage(VEHICLE_GONE);
+			Texts.send(p, "ownership.vehicle-gone");
 			return;
 		}
 		v.setName(StringFormatter.formatHex(message.replace("_", " ")));
-		p.sendMessage("§aRenamed the vehicle to " + v.getName());
+		Texts.send(p, "ownership.renamed", "vehicle", Texts.name(v.getName()));
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1f);
 	}
 
@@ -583,11 +577,11 @@ public class OwnershipManager implements Listener {
 	private static boolean mayView(Player p, ActiveVehicle v) {
 		Outcome<Actor> actor = OwnershipActions.actor(p);
 		if (actor.refusal() != null) {
-			p.sendMessage(actor.refusal());
+			Texts.send(p, actor.refusal());
 			return false;
 		}
 		if (!OwnershipActions.controls(actor.value(), v)) {
-			p.sendMessage(OwnershipActions.NOT_OWNER);
+			Texts.send(p, OwnershipActions.NOT_OWNER);
 			return false;
 		}
 		return true;
@@ -614,7 +608,7 @@ public class OwnershipManager implements Listener {
 			String entry, Consumer<OwnerData> mutation) {
 		Optional<String> refused = OwnershipActions.refusal(p, target, reason);
 		if (refused.isPresent()) {
-			p.sendMessage(refused.get());
+			Texts.send(p, refused.get());
 			return false;
 		}
 		Actor actor = OwnershipActions.actor(p).value();
@@ -626,7 +620,7 @@ public class OwnershipManager implements Listener {
 		Optional<Result> result = OwnershipActions.perform(
 				new OwnershipActions.Change(actor, v, reason, character, entry, mutation));
 		if (result.isPresent() && result.get() == Result.SAVE_FAILED) {
-			actor.player().sendMessage(OwnershipActions.SAVE_FAILED);
+			Texts.send(actor.player(), OwnershipActions.SAVE_FAILED);
 		}
 		return result.orElse(null);
 	}

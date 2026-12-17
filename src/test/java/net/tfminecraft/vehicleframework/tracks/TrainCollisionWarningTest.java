@@ -45,6 +45,7 @@ import net.tfminecraft.vehicleframework.data.HealthData;
 import net.tfminecraft.vehicleframework.database.TrackedCar;
 import net.tfminecraft.vehicleframework.database.VehicleRepository;
 import net.tfminecraft.vehicleframework.enums.Component;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.component.VehicleComponent;
 import net.tfminecraft.vehicleframework.vehicles.component.propulsion.Throttle;
@@ -57,6 +58,7 @@ class TrainCollisionWarningTest {
 	@TempDir Path directory;
 	private MockedStatic<Bukkit> bukkit;
 	private final List<BossBar> bars = new ArrayList<>();
+	private final List<String> titles = new ArrayList<>();
 	private final Map<String, Object> saved = new HashMap<>();
 	private TrackRegistry registry;
 	private UUID line;
@@ -69,6 +71,7 @@ class TrainCollisionWarningTest {
 				.thenAnswer(call -> {
 					BossBar bar = mock(BossBar.class);
 					bars.add(bar);
+					titles.add(call.getArgument(0, String.class).replaceAll("§.", ""));
 					return bar;
 				});
 		line = UUID.randomUUID();
@@ -138,10 +141,10 @@ class TrainCollisionWarningTest {
 		}
 
 		assertEquals(3, warnings.size());
-		assertEquals("Stopped train ahead", warnings.get(driver).label());
+		assertEquals("train.collision.stopped", warnings.get(driver).train());
 		assertEquals(8.8, warnings.get(driver).seconds(), 1e-9);
 		assertEquals(warnings.get(driver), warnings.get(guard));
-		assertEquals("Train approaching", warnings.get(waiting).label());
+		assertEquals("train.collision.approaching", warnings.get(waiting).train());
 		// A second check reuses where the parked cars were found.
 		assertEquals(8.8, TrainCollisionWarning.check(List.of(runner, standing)).get(driver).seconds(), 1e-9);
 	}
@@ -206,9 +209,9 @@ class TrainCollisionWarningTest {
 		ActiveVehicle chaser = train("A", 0.5, path(0, 300, 10), seats(fast));
 		ActiveVehicle ahead = train("B", 0.25, path(50, 250, 10), seats(slow));
 		Map<Player, TrainCollisionWarning.Warning> warnings = TrainCollisionWarning.check(List.of(chaser, ahead));
-		assertEquals("Train ahead", warnings.get(fast).label());
+		assertEquals("train.collision.ahead", warnings.get(fast).train());
 		assertEquals(7.6, warnings.get(fast).seconds(), 1e-9);
-		assertEquals("Train closing from behind", warnings.get(slow).label());
+		assertEquals("train.collision.behind", warnings.get(slow).train());
 		// Without the margin ahead of it, the slower train meets the faster one at 8.0 s.
 		assertEquals(8.0, warnings.get(slow).seconds(), 1e-9);
 	}
@@ -317,8 +320,7 @@ class TrainCollisionWarningTest {
 		assertEquals(1, bars.size());
 		BossBar bar = bars.get(0);
 		verify(bar).addPlayer(driver);
-		verify(driver).sendTitle(eq("§c§lCollision warning"), eq("§cStopped train ahead§7: §fcollision in §e9 s"),
-				eq(0), eq(50), eq(10));
+		Said.title(driver, "Collision warning", "Stopped train ahead: collision in 9 s", 0, 50, 10);
 		verify(bar).setProgress(8.8 / 30);
 
 		// The danger passes: the bar stays briefly, silent, in case it comes straight back.
@@ -335,16 +337,25 @@ class TrainCollisionWarningTest {
 		when(runner.getAccessPanel().getSpeed()).thenReturn(0.5);
 		TrainCollisionWarning.tick(vehicles);
 		assertEquals(2, bars.size());
-		verify(driver, times(1)).sendTitle(anyString(), anyString(), anyInt(), anyInt(), anyInt());
+		verify(driver, times(1)).showTitle(any(net.kyori.adventure.title.Title.class));
 
 		// Rejoining gives a new player object for the same account.
 		UUID account = driver.getUniqueId();
 		Player rejoined = player();
 		when(rejoined.getUniqueId()).thenReturn(account);
-		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("Train ahead", 45)));
+		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("train.collision.ahead", 45)));
 		verify(bars.get(1)).removeAll();
-		verify(bars.get(2)).setTitle("§cTrain ahead§7: §fcollision in §e30 s");
-		verify(bars.get(2)).setProgress(1.0);
+		assertEquals("Train ahead: collision in 30 s", titles.get(2));
+		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("train.collision.ahead", 44.5)));
+		verify(bars.get(2), never()).setTitle(anyString());
+		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("train.collision.ahead", 12)));
+		verify(bars.get(2), times(1)).setTitle(org.mockito.ArgumentMatchers.contains("12 s"));
+		verify(bars.get(2), times(2)).setProgress(1.0);
+
+		// A reload that lowers the cap shows at once, also when the new number equals the capped old one.
+		Cache.trainCollisionWarningSeconds = 10;
+		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("train.collision.ahead", 12)));
+		verify(bars.get(2), times(1)).setTitle(org.mockito.ArgumentMatchers.contains("10 s"));
 	}
 
 	@Test
@@ -380,10 +391,10 @@ class TrainCollisionWarningTest {
 
 	@Test
 	void labelsRootsAndConsists() {
-		assertEquals("Oncoming train", TrainCollisionWarning.label(CollisionForecast.Kind.ONCOMING));
-		assertEquals("Stopped train ahead", TrainCollisionWarning.label(CollisionForecast.Kind.STOPPED));
-		assertEquals("Train ahead", TrainCollisionWarning.label(CollisionForecast.Kind.AHEAD));
-		assertEquals("Train closing from behind", TrainCollisionWarning.label(CollisionForecast.Kind.BEHIND));
+		assertEquals("train.collision.oncoming", TrainCollisionWarning.label(CollisionForecast.Kind.ONCOMING));
+		assertEquals("train.collision.stopped", TrainCollisionWarning.label(CollisionForecast.Kind.STOPPED));
+		assertEquals("train.collision.ahead", TrainCollisionWarning.label(CollisionForecast.Kind.AHEAD));
+		assertEquals("train.collision.behind", TrainCollisionWarning.label(CollisionForecast.Kind.BEHIND));
 		Map<String, String> parents = new HashMap<>();
 		parents.put("c", "b");
 		parents.put("b", "a");

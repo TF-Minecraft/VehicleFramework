@@ -13,13 +13,12 @@ import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.tfminecraft.vehicleframework.cache.Cache;
 import net.tfminecraft.vehicleframework.managers.VehicleManager;
 import net.tfminecraft.vehicleframework.permissions.Permissions;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
+import net.tfminecraft.vehicleframework.util.Texts;
 
 public final class TrackCommands {
 	private static final Map<UUID, Long> lastToolMs = new ConcurrentHashMap<>();
@@ -31,18 +30,18 @@ public final class TrackCommands {
 
 	public static boolean handle(CommandSender sender, String[] args) {
 		if (!Permissions.isAdmin(sender)) {
-			sender.sendMessage("§cNo permission.");
+			Texts.send(sender, "staff.no-permission");
 			return true;
 		}
 		if (args.length >= 2 && args[1].equalsIgnoreCase("resync")) {
 			return resync(sender);
 		}
 		if (!(sender instanceof Player player)) {
-			sender.sendMessage("§cOnly players can use track commands.");
+			Texts.send(sender, "staff.players-only");
 			return true;
 		}
 		if (args.length < 2) {
-			player.sendMessage("§e/vf track start|end|list|info|particles|clearance|dump|delete|bind|unbind|resync");
+			Texts.send(player, "staff.track.usage");
 			return true;
 		}
 		String sub = args[1];
@@ -57,39 +56,39 @@ public final class TrackCommands {
 		if (sub.equalsIgnoreCase("list")) {
 			List<TrackSpline> list = registry().inWorld(player.getWorld().getName());
 			if (list.isEmpty()) {
-				player.sendMessage("§7No tracks in this world.");
+				Texts.send(player, "staff.track.none");
 				return true;
 			}
-			player.sendMessage("§bTracks:");
+			Texts.send(player, "staff.track.list");
 			for (TrackSpline spline : list) {
-				player.sendMessage("§e" + spline.getId() + " §7samples=" + spline.getSamples().size()
-						+ " length=" + String.format("%.1f", spline.length()));
+				Texts.send(player, "staff.track.line", "id", spline.getId(), "samples", spline.getSamples().size(),
+						"length", String.format("%.1f", spline.length()));
 			}
 			return true;
 		}
 		if (sub.equalsIgnoreCase("info")) {
 			Optional<TrackSpline> spline = resolveSpline(player, args);
 			if (spline.isEmpty()) {
-				player.sendMessage("§cNo track nearby (8 blocks) or unknown id.");
+				Texts.send(player, "staff.track.not-nearby");
 				return true;
 			}
 			TrackSpline s = spline.get();
-			player.sendMessage("§bTrack " + s.getId());
-			player.sendMessage("§7samples=" + s.getSamples().size() + " length=" + String.format("%.1f", s.length())
-					+ " loop=" + s.isLoop());
+			Texts.send(player, "staff.track.info", "id", s.getId());
+			Texts.send(player, "staff.track.info-line", "samples", s.getSamples().size(),
+					"length", String.format("%.1f", s.length()), "loop", s.isLoop());
 			return true;
 		}
 		if (sub.equalsIgnoreCase("particles")) {
 			Optional<TrackSpline> spline = resolveSpline(player, args);
 			if (spline.isEmpty()) {
-				player.sendMessage("§cNo track nearby (8 blocks) or unknown id.");
+				Texts.send(player, "staff.track.not-nearby");
 				return true;
 			}
 			for (TrackSample sample : spline.get().getSamples()) {
 				Location loc = new Location(player.getWorld(), sample.x, sample.y + 0.2, sample.z);
 				player.spawnParticle(Particle.END_ROD, loc, 1, 0, 0, 0, 0);
 			}
-			player.sendMessage("§aShowed " + spline.get().getSamples().size() + " samples.");
+			Texts.send(player, "staff.track.particles", "samples", spline.get().getSamples().size());
 			return true;
 		}
 		if (sub.equalsIgnoreCase("clearance")) {
@@ -107,14 +106,14 @@ public final class TrackCommands {
 		if (sub.equalsIgnoreCase("unbind")) {
 			return unbindTrain(player);
 		}
-		player.sendMessage("§e/vf track start|end|list|info|particles|clearance|dump|delete|bind|unbind|resync");
+		Texts.send(player, "staff.track.usage");
 		return true;
 	}
 
 	private static boolean resync(CommandSender sender) {
 		TrackDisplayManager displays = VehicleFramework.getTrackDisplayManager();
 		if (displays == null) {
-			sender.sendMessage("§cTrack displays are not running.");
+			Texts.send(sender, "staff.track.no-displays");
 			return true;
 		}
 		displays.startRailResync(sender);
@@ -124,37 +123,37 @@ public final class TrackCommands {
 	private static boolean clearance(Player player, String[] args) {
 		Optional<TrackSpline> spline = resolveSpline(player, args);
 		if (spline.isEmpty()) {
-			player.sendMessage("§cNo track nearby (8 blocks) or unknown id.");
+			Texts.send(player, "staff.track.not-nearby");
 			return true;
 		}
 		if (!player.getWorld().getName().equals(spline.get().getWorld())) {
-			player.sendMessage("§cThat track is in " + spline.get().getWorld() + ". Run this from that world.");
+			Texts.send(player, "staff.track.clearance-world", "world", spline.get().getWorld());
 			return true;
 		}
 		TrainBlockCollision.Scan scan = TrainBlockCollision.scanLoaded(player.getWorld(), spline.get());
 		List<TrainBlockCollision.Obstruction> found = scan.obstructions();
-		String space = TrackClearance.format(Cache.trainClearanceWidth) + " wide by "
-				+ TrackClearance.format(Cache.trainClearanceHeight) + " high";
+		String width = TrackClearance.format(Cache.trainClearanceWidth);
+		String height = TrackClearance.format(Cache.trainClearanceHeight);
 		if (found.isEmpty()) {
-			player.sendMessage("§aNothing in the way of trains (" + space + " above the rail).");
+			Texts.send(player, "staff.track.clearance-free", "width", width, "height", height);
 		} else {
 			int shown = TrainSpaceHighlight.show(player, found);
-			player.sendMessage("§c" + found.size() + " blocks in the way of trains (" + space
-					+ " above the rail). Outlined the nearest " + shown + " for a minute.");
+			Texts.send(player, "staff.track.clearance-blocked", "count", found.size(),
+					"width", width, "height", height, "shown", shown);
 			List<List<TrainBlockCollision.Obstruction>> stretches = stretches(found);
 			stretches.sort((a, b) -> Integer.compare(b.size(), a.size()));
 			for (List<TrainBlockCollision.Obstruction> stretch : stretches.subList(0, Math.min(5, stretches.size()))) {
 				TrainBlockCollision.Obstruction first = stretch.get(0);
 				TrainBlockCollision.Obstruction last = stretch.get(stretch.size() - 1);
-				player.sendMessage(String.format("§7 %d blocks from %d, %d, %d (%.0f to %.0f along the track)",
-						stretch.size(), first.x(), first.y(), first.z(), first.s(), last.s()));
+				Texts.send(player, "staff.track.clearance-stretch", "count", stretch.size(), "x", first.x(), "y", first.y(),
+						"z", first.z(), "from", String.format("%.0f", first.s()), "to", String.format("%.0f", last.s()));
 			}
 			if (stretches.size() > 5) {
-				player.sendMessage("§7 and " + (stretches.size() - 5) + " smaller stretches.");
+				Texts.send(player, "staff.track.clearance-more", "count", stretches.size() - 5);
 			}
 		}
 		if (scan.skipped() > 0) {
-			player.sendMessage(String.format("§7Did not check %.0f blocks of track in unloaded chunks.", scan.skipped()));
+			Texts.send(player, "staff.track.clearance-unloaded", "count", String.format("%.0f", scan.skipped()));
 		}
 		return true;
 	}
@@ -178,8 +177,7 @@ public final class TrackCommands {
 		if (left <= 0) {
 			return false;
 		}
-		player.sendActionBar(Component.text(
-				"Wait " + (long) Math.ceil(left / 1000.0) + "s before laying again", NamedTextColor.RED));
+		Texts.send(player, "track.wait", "seconds", (long) Math.ceil(left / 1000.0));
 		return true;
 	}
 
@@ -195,18 +193,18 @@ public final class TrackCommands {
 
 	private static boolean dump(Player player) {
 		if (!Cache.debugLogging) {
-			player.sendMessage("§cEnable debug-logging in trains.yml first.");
+			Texts.send(player, "staff.track.dump-disabled");
 			return true;
 		}
 		registry().dumpToLog();
-		player.sendMessage("§aWrote spline dump to logs/track.log (DUMP / SPLINE / PT / JUNCTION).");
+		Texts.send(player, "staff.track.dump");
 		return true;
 	}
 
 	private static boolean bindTrain(Player player, String[] args) {
 		ActiveVehicle train = findTrain(player);
 		if (train == null) {
-			player.sendMessage("§cNo train (sit in one or stand close).");
+			Texts.send(player, "staff.track.no-train");
 			return true;
 		}
 		ActiveVehicle loco = locoOf(train);
@@ -216,13 +214,13 @@ public final class TrackCommands {
 			spline = registry().nearest(loc.getWorld().getName(), loc.getX(), loc.getY(), loc.getZ(), 8);
 		}
 		if (spline.isEmpty()) {
-			player.sendMessage("§cNo track nearby or unknown id.");
+			Texts.send(player, "staff.track.no-track");
 			return true;
 		}
 		if (loco.getTrainHandler().bind(spline.get())) {
-			player.sendMessage("§aBound to track " + spline.get().getId());
+			Texts.send(player, "staff.track.bound", "id", spline.get().getId());
 		} else {
-			player.sendMessage("§cCould not bind to track.");
+			Texts.send(player, "staff.track.bind-failed");
 		}
 		return true;
 	}
@@ -230,11 +228,11 @@ public final class TrackCommands {
 	private static boolean unbindTrain(Player player) {
 		ActiveVehicle train = findTrain(player);
 		if (train == null) {
-			player.sendMessage("§cNo train (sit in one or stand close).");
+			Texts.send(player, "staff.track.no-train");
 			return true;
 		}
 		locoOf(train).getTrainHandler().unbind();
-		player.sendMessage("§aUnbound from track.");
+		Texts.send(player, "staff.track.unbound");
 		return true;
 	}
 
@@ -278,7 +276,7 @@ public final class TrackCommands {
 		}
 		lastToolMs.put(player.getUniqueId(), System.currentTimeMillis());
 		TrackAnchorSession.setStart(player, snapped);
-		player.sendMessage("§aStart location set.");
+		Texts.send(player, "track.start-set");
 		TrackLog.start(player.getName(), snapped.getX(), snapped.getY(), snapped.getZ());
 		return true;
 	}
@@ -303,7 +301,7 @@ public final class TrackCommands {
 		}
 		Location start = TrackAnchorSession.getStart(player);
 		if (start == null) {
-			player.sendMessage("§cSet a start location first (left click).");
+			Texts.send(player, "track.start-first");
 			return;
 		}
 		Location snapped = snapClick(player, at);
@@ -327,7 +325,7 @@ public final class TrackCommands {
 			return;
 		}
 		if (at == null || at.getWorld() == null) {
-			player.sendMessage("§cClick existing track to start a junction.");
+			Texts.send(player, "track.not-track");
 			return;
 		}
 		lastToolMs.put(player.getUniqueId(), System.currentTimeMillis());
@@ -335,7 +333,7 @@ public final class TrackCommands {
 				at.getWorld().getName(), at.getX(), at.getY(), at.getZ(), Cache.trackSnapDistance)
 				.orElse(null);
 		if (stem == null) {
-			player.sendMessage("§cClick existing track to start a junction.");
+			Texts.send(player, "track.not-track");
 			return;
 		}
 		registry().dropIncompleteJunctions();
@@ -346,10 +344,10 @@ public final class TrackCommands {
 			int facing = TrackJunction.facingSign(at.getYaw(), pose.yaw);
 			TrackAnchorSession.clear(player);
 			TrackJunctionSession.set(player, new TrackJunctionSession.Pending(stem.getId(), s, facing));
-			player.sendMessage("§aJunction started. Right-click with the track layer to lay the branch.");
+			Texts.send(player, "track.junction-started");
 			TrackLog.junctionStart(player.getName(), stem.getId(), s);
 		} catch (TrackLayException e) {
-			player.sendMessage("§c" + e.getMessage());
+			e.message().send(player);
 			showRefused(player, e);
 			TrackLog.layFail(e.getMessage(), e);
 		}
@@ -360,7 +358,7 @@ public final class TrackCommands {
 			return;
 		}
 		if (!TrackPieces.canAffordFirst(player)) {
-			player.sendMessage("§cYou need track in your inventory to lay rail.");
+			Texts.send(player, "track.need-track");
 			return;
 		}
 		try {
@@ -376,7 +374,7 @@ public final class TrackCommands {
 			Presented presented = presentLay(player, result);
 			announceLay(player, result, presented, true);
 		} catch (TrackLayException e) {
-			player.sendMessage("§c" + e.getMessage());
+			e.message().send(player);
 			showRefused(player, e);
 		}
 	}
@@ -388,7 +386,7 @@ public final class TrackCommands {
 		double y = TrackSupport.snapY(at.getWorld(), at.getX(), at.getY(), at.getZ());
 		Double sit = TrackSupport.firstSitY(at.getWorld(), at.getX(), at.getY(), at.getZ());
 		if (sit == null) {
-			player.sendMessage("§cClick solid ground, not grass or plants.");
+			Texts.send(player, "track.not-ground");
 			return null;
 		}
 		Location snapped = at.clone();
@@ -398,12 +396,12 @@ public final class TrackCommands {
 
 	public static void finish(Player player, Location a, Location b) {
 		if (a.getWorld() == null || b.getWorld() == null || !a.getWorld().equals(b.getWorld())) {
-			player.sendMessage("§cStart and end must be in the same world.");
+			Texts.send(player, "track.other-world");
 			TrackLog.append("LAY_FAIL player=" + player.getName() + " different worlds");
 			return;
 		}
 		if (!TrackPieces.canAffordFirst(player)) {
-			player.sendMessage("§cYou need track in your inventory to lay rail.");
+			Texts.send(player, "track.need-track");
 			return;
 		}
 		try {
@@ -416,7 +414,7 @@ public final class TrackCommands {
 			TrackAnchorSession.clear(player);
 			announceLay(player, result, presentLay(player, result), false);
 		} catch (TrackLayException e) {
-			player.sendMessage("§c" + e.getMessage());
+			e.message().send(player);
 			showRefused(player, e);
 		}
 	}
@@ -471,7 +469,7 @@ public final class TrackCommands {
 		}
 		lastToolMs.put(player.getUniqueId(), System.currentTimeMillis());
 		if (!TrackPieces.consumeOne(player)) {
-			player.sendMessage(TrackMessages.text("rail-material"));
+			Texts.send(player, "rail-material");
 			return;
 		}
 		registry().replace(before.withSegment(edge, before.segment(edge).withBroken(false)));
@@ -479,7 +477,7 @@ public final class TrackCommands {
 		if (displays != null) {
 			displays.refreshSpline(before, id);
 		}
-		player.sendMessage(TrackMessages.text("rail-repaired"));
+		Texts.send(player, "rail-repaired");
 	}
 
 	public static void digAt(Player player, Location loc) {
@@ -496,12 +494,12 @@ public final class TrackCommands {
 			return;
 		}
 		if (TrackBuildAnimator.isBuilding(target.get().spline().getId())) {
-			player.sendMessage(TrackMessages.text("rail-building"));
+			Texts.send(player, "rail-building");
 			return;
 		}
 		if (trainOn(target.get())) {
 			lastToolMs.put(player.getUniqueId(), System.currentTimeMillis());
-			player.sendMessage("§cA train is on this track. Move it before removing the rail.");
+			Texts.send(player, "track.train-on-track");
 			return;
 		}
 		TrackSpline before = target.get().spline();
@@ -547,13 +545,13 @@ public final class TrackCommands {
 
 	private static boolean delete(Player player, String[] args) {
 		if (args.length < 3) {
-			player.sendMessage("§cUsage: /vf track delete <uuid>");
+			Texts.send(player, "staff.track.usage-delete");
 			return true;
 		}
 		try {
 			deleteFull(player, UUID.fromString(args[2]));
 		} catch (IllegalArgumentException e) {
-			player.sendMessage("§cInvalid uuid.");
+			Texts.send(player, "staff.track.bad-id");
 		}
 		return true;
 	}
@@ -565,10 +563,10 @@ public final class TrackCommands {
 			displays.despawnSpline(id);
 		}
 		if (registry().delete(id)) {
-			player.sendMessage("§aDeleted track " + id);
+			Texts.send(player, "staff.track.deleted", "id", id);
 			TrackLog.delete(player.getName(), id, true);
 		} else {
-			player.sendMessage("§cUnknown track.");
+			Texts.send(player, "staff.track.unknown");
 			TrackLog.delete(player.getName(), id, false);
 		}
 	}
@@ -593,9 +591,9 @@ public final class TrackCommands {
 		TrackLog.dig(player.getName(), result);
 		if (result.removedJunctionTurnout) {
 			if (result.kept != null) {
-				player.sendMessage("§eRemoved junction turnout; branch track kept beyond the frog.");
+				Texts.send(player, "track.junction-removed-kept");
 			} else {
-				player.sendMessage("§eRemoved junction turnout.");
+				Texts.send(player, "track.junction-removed");
 			}
 		}
 		if (at != null && at.getWorld() != null) {
@@ -690,11 +688,11 @@ public final class TrackCommands {
 			if (TrackLayResult.shouldAnnounce(result.kind, result.previousCount, spline.getSamples().size())) {
 				String length = String.format("%.1f", spline.length());
 				if (result.kind == TrackLayResult.Kind.CONNECT) {
-					player.sendMessage("§aConnected two tracks. Length " + length + ".");
+					Texts.send(player, "track.connected", "length", length);
 				} else if (branch) {
-					player.sendMessage("§aLaid branch. Length " + length + ".");
+					Texts.send(player, "track.laid-branch", "length", length);
 				} else {
-					player.sendMessage("§aLaid track from start to end. Length " + length + ".");
+					Texts.send(player, "track.laid", "length", length);
 				}
 			}
 		}
@@ -707,10 +705,10 @@ public final class TrackCommands {
 		if (now.isEmpty()
 				|| !TrackLayResult.shouldAnnounce(
 						result.kind, result.previousCount, now.get().getSamples().size())) {
-			player.sendMessage("§cYou need track in your inventory to lay rail.");
+			Texts.send(player, "track.need-track");
 			return;
 		}
-		player.sendMessage("§cNot enough track to finish.");
+		Texts.send(player, "track.ran-out");
 	}
 
 	private static final class Presented {

@@ -33,6 +33,7 @@ import org.mockito.MockedStatic;
 
 import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.cache.Cache;
+import net.tfminecraft.vehicleframework.util.Said;
 
 class CargoDockListenerTest {
 	@TempDir Path directory;
@@ -114,14 +115,14 @@ class CargoDockListenerTest {
 		docks.verify(() -> CargoDocks.cycle(player, chest));
 		// Answered: no complaint later.
 		later.forEach(Runnable::run);
-		verify(player, never()).sendMessage(anyString());
+		Said.total(0, player);
 	}
 
 	@Test
 	void aBlockThatDoesNotOpenIsNotMarked() {
 		listener.onInteract(click(tool, chest, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND));
 		later.forEach(Runnable::run);
-		verify(player).sendMessage("§cYou cannot open that, so it cannot be your cargo dock");
+		Said.times(1, player, "You cannot open that, so it cannot be your cargo dock");
 		// Another window, a late one, or someone else's: nothing.
 		listener.onOpen(open(mock(HumanEntity.class), null));
 		listener.onInteract(click(tool, chest, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND));
@@ -144,23 +145,23 @@ class CargoDockListenerTest {
 		listener.onInteract(click(mock(ItemStack.class), chest, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND));
 		listener.onInteract(click(tool, null, Action.RIGHT_CLICK_AIR, EquipmentSlot.HAND));
 		listener.onInteract(click(tool, null, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND));
-		verify(player, never()).sendMessage(anyString());
+		Said.total(0, player);
 		Block dirt = mock(Block.class);
 		PlayerInteractEvent wrong = click(tool, dirt, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND);
 		listener.onInteract(wrong);
 		assertTrue(wrong.isCancelled());
-		verify(player).sendMessage("§cClick a chest, barrel, hopper or other storage block");
+		Said.times(1, player, "Click a chest, barrel, hopper or other storage block");
 		Cache.trainDocksEnabled = false;
 		listener.onInteract(click(tool, chest, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND));
-		verify(player).sendMessage("§cCargo docks are turned off");
+		Said.times(1, player, "Cargo docks are turned off");
 		Cache.trainDocksEnabled = true;
 		PlayerInteractEvent denied = click(tool, chest, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND);
 		denied.setUseInteractedBlock(Event.Result.DENY);
 		listener.onInteract(denied);
-		verify(player).sendMessage("§cYou cannot open that, so it cannot be your cargo dock");
+		Said.times(1, player, "You cannot open that, so it cannot be your cargo dock");
 		when(player.isSneaking()).thenReturn(true);
 		listener.onInteract(click(tool, chest, Action.RIGHT_CLICK_BLOCK, EquipmentSlot.HAND));
-		verify(player).sendMessage("§cStop sneaking to mark a cargo dock");
+		Said.times(1, player, "Stop sneaking to mark a cargo dock");
 		assertTrue(later.isEmpty());
 	}
 

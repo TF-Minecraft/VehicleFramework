@@ -25,6 +25,7 @@ import net.tfminecraft.vehicleframework.enums.Input;
 import net.tfminecraft.vehicleframework.loaders.AmmunitionLoader;
 import net.tfminecraft.vehicleframework.projectiles.ProjectilesCoverageTest.Rig;
 import net.tfminecraft.vehicleframework.util.ExplosionCreator;
+import net.tfminecraft.vehicleframework.util.Said;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.util.AccessPanel;
 import net.tfminecraft.vehicleframework.weapons.ammunition.*;
@@ -562,7 +563,7 @@ class WeaponsCoverageTest {
       assertEquals(1, handler.getReloadTime());
       handler.load(player, held, true);
       assertEquals(3, held.getAmount());
-      verify(player).sendMessage("§eAlready reloading");
+      Said.times(1, player, "Already reloading");
       r.tick();
       assertEquals(0, handler.getReloadTime());
       r.ticks(20);
@@ -570,7 +571,7 @@ class WeaponsCoverageTest {
       assertSame(ammo, handler.getAmmo());
       assertEquals(-1, handler.getReloadTime());
       handler.load(player, held, true);
-      verify(player).sendMessage("§eWeapon already loaded");
+      Said.times(1, player, "Weapon already loaded");
       handler.updateModel(model);
     }
   }
@@ -600,17 +601,17 @@ class WeaponsCoverageTest {
       AmmunitionLoader.map.put("other", ammo);
       when(vehicle.getCurrentState().getType()).thenReturn(State.FLYING);
       handler.load(player, held, true);
-      verify(player).sendMessage("§cCannot reload in the flying state");
+      Said.times(1, player, "Cannot reload in the flying state");
       handler.load(player, held, false);
       when(vehicle.getCurrentState().getType()).thenReturn(State.GROUND);
       handler.load(player, held, true);
-      verify(player).sendMessage("§eCannot use other for this weapon");
+      Said.times(1, player, "Cannot use other for this weapon");
       AmmunitionLoader.map.clear();
       AmmunitionLoader.map.put(
           "bullet", new Bullet("bullet", Rig.yaml("type: BULLET\ninput: test:round\n")));
       held.setAmount(0);
       handler.load(player, held, true);
-      verify(player).sendMessage("§eYou need 1 of that ammunition to reload this weapon");
+      Said.times(1, player, "You need 1 of that ammunition to reload this weapon");
       assertFalse(handler.hasAmmo());
       assertEquals(0, r.pending());
     }
@@ -629,7 +630,7 @@ class WeaponsCoverageTest {
                 + "  particles: {smoke: {particle: FLAME, amount: 1}}\n");
     var handler = active.getAmmunitionHandler();
     handler.shoot(player, List.of());
-    verify(player).sendMessage("§cNo ammo");
+    Said.times(1, player, "No ammo");
     handler.setAmmo(r.bullet(false), 3);
     for (int i = 0; i < 3; i++) handler.shoot(player, List.of());
     assertFalse(handler.hasAmmo());
@@ -695,7 +696,7 @@ class WeaponsCoverageTest {
       controls.input(List.of(), Input.WEAPON_UP, player);
       controls.input(List.of(), Input.WEAPON_UP, null);
     }
-    verify(player, times(3)).sendMessage(contains("is broken"));
+    Said.times(3, player, "is broken");
   }
 
   @Test
@@ -780,7 +781,7 @@ class WeaponsCoverageTest {
             Input.NONE)) controls.input(List.of(), input, player);
     verify(vehicle.getSeat(player)).changeWeapon();
     verify(vehicle).updateBoard();
-    verify(player, times(2)).sendMessage("§cNo ammo");
+    Said.times(2, player, "No ammo");
   }
 
   @Test
@@ -880,7 +881,7 @@ class WeaponsCoverageTest {
     active.getHealthData().setDamage(100);
     player.teleport(new Location(r.world, 0, 64, 0, 0, -45));
     controls.trackCursor(player);
-    verify(player).sendMessage(contains("is broken"));
+    Said.times(1, player, "is broken");
     Entity decoration = r.entity(Entity.class, new Location(r.world, 0, 64, 1));
     LivingEntity dead = r.entity(LivingEntity.class, new Location(r.world, 0, 64, 2));
     when(dead.isDead()).thenReturn(true);
