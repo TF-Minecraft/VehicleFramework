@@ -351,6 +351,11 @@ class TrainCollisionWarningTest {
 		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("train.collision.ahead", 12)));
 		verify(bars.get(2), times(1)).setTitle(org.mockito.ArgumentMatchers.contains("12 s"));
 		verify(bars.get(2), times(2)).setProgress(1.0);
+
+		// A reload that lowers the cap shows at once, also when the new number equals the capped old one.
+		Cache.trainCollisionWarningSeconds = 10;
+		TrainCollisionWarning.show(Map.of(rejoined, new TrainCollisionWarning.Warning("train.collision.ahead", 12)));
+		verify(bars.get(2), times(1)).setTitle(org.mockito.ArgumentMatchers.contains("10 s"));
 	}
 
 	@Test

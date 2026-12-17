@@ -357,7 +357,7 @@ class TrackGeometryRuntimeCoverageTest {
       assertTrue(rejected.hasBlock());
       assertTrue(rejected.inTrainSpace.size() >= 2);
       assertTrue(rejected.getMessage().contains("more blocks"));
-      TrackLayException generic = new TrackLayException(Texts.get("track.refused.curve"));
+      TrackLayException generic = new TrackLayException(Texts.refusal("track.refused.curve"));
       assertSame(generic, TrackClearance.withTrainSpace(terrain.world, stroke, generic));
       assertEquals("3", TrackClearance.format(3));
       assertEquals("3.5", TrackClearance.format(3.5));

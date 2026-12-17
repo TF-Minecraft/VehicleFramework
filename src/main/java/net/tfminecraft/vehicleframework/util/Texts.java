@@ -30,7 +30,8 @@ import net.tfminecraft.vehicleframework.VehicleFramework;
 public final class Texts {
 	private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
 
-	private static volatile PluginMessages messages = PluginMessages.bundled(VehicleFramework.class);
+	private static final PluginMessages SHIPPED = PluginMessages.bundled(VehicleFramework.class);
+	private static volatile PluginMessages messages = SHIPPED;
 	private static Plugin owner;
 
 	private Texts() {
@@ -48,7 +49,7 @@ public final class Texts {
 
 	/** Back to the copy in the jar; for tests. */
 	static synchronized void unload() {
-		messages = PluginMessages.bundled(VehicleFramework.class);
+		messages = SHIPPED;
 		owner = null;
 	}
 
@@ -59,6 +60,20 @@ public final class Texts {
 
 	public static Message get(String key, Object... values) {
 		return messages.get(key, MessageType.INFO, args(values));
+	}
+
+	/** A refusal for the player, and the jar's wording of it for the log. */
+	public record Refusal(Message shown, String logged) {
+	}
+
+	/** A refusal that is also logged, so that the log does not depend on the server's wording. */
+	public static Refusal refusal(String key, Object... values) {
+		return new Refusal(get(key, values), shipped(key, values));
+	}
+
+	/** The jar's wording without colours, whatever the server's file says. */
+	public static String shipped(String key, Object... values) {
+		return SHIPPED.get(key, MessageType.INFO, args(values)).plain();
 	}
 
 	public static void send(CommandSender to, String key, Object... values) {

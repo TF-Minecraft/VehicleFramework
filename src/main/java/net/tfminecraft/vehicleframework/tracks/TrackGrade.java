@@ -15,7 +15,7 @@ public final class TrackGrade {
 			double desiredDegrees,
 			double maxDegrees) throws TrackLayException {
 		if (points == null || points.size() < 2) {
-			throw new TrackLayException(Texts.get("track.refused.no-run"));
+			throw new TrackLayException(Texts.refusal("track.refused.no-run"));
 		}
 		double max = Math.max(1.0, maxDegrees);
 		double desired = Math.min(max, Math.max(1.0, desiredDegrees));
@@ -145,7 +145,7 @@ public final class TrackGrade {
 
 	private static TrackLayException tooSteep(double actual, double max, double remain) {
 		double run = 1.0 / Math.tan(Math.toRadians(max));
-		return new TrackLayException(Texts.get("track.refused.too-steep", "degrees", format(actual),
+		return new TrackLayException(Texts.refusal("track.refused.too-steep", "degrees", format(actual),
 				"max", format(max), "run", format(run), "missing", format(Math.max(0, remain))));
 	}
 

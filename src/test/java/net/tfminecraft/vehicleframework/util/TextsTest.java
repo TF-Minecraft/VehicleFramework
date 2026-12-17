@@ -113,6 +113,9 @@ class TextsTest {
 		Texts.load(plugin);
 		assertEquals("Mended.", Texts.word("rail-repaired"));
 		assertFalse(Texts.hasProblems());
+		Texts.Refusal refusal = Texts.refusal("rail-repaired");
+		assertEquals("Mended.", refusal.shown().plain());
+		assertEquals("Rail repaired.", refusal.logged());
 		Files.writeString(folder.resolve("messages.yml"), "rail-repaired: [\"");
 		Texts.load(plugin);
 		assertEquals("Mended.", Texts.word("rail-repaired"));

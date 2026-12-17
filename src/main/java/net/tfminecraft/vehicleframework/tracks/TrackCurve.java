@@ -99,7 +99,7 @@ public final class TrackCurve {
 		double cross = tx * dz - tz * dx;
 		if (Math.abs(cross) <= STRAIGHT_EPS * horiz) {
 			if (along < 0) {
-				throw new TrackLayException(Texts.get("track.refused.turn-behind"));
+				throw new TrackLayException(Texts.refusal("track.refused.turn-behind"));
 			}
 			points = TrackGenerate.densify(ax, ay, az, bx, ay, bz, step);
 		} else {
@@ -592,7 +592,7 @@ public final class TrackCurve {
 		double angle = Math.atan2(pox * qoz - poz * qox, pox * qox + poz * qoz);
 		double absDeg = Math.abs(Math.toDegrees(angle));
 		if (absDeg > maxTurnDegrees + 1e-6) {
-			throw new TrackLayException(Texts.get("track.refused.turn",
+			throw new TrackLayException(Texts.refusal("track.refused.turn",
 					"degrees", format(absDeg), "max", format(maxTurnDegrees)));
 		}
 		double arcLen = radius * Math.abs(angle);
@@ -626,7 +626,7 @@ public final class TrackCurve {
 				(bx - ax) * (bx - ax) + (by - ay) * (by - ay) + (bz - az) * (bz - az));
 		if (dist < minDistance) {
 			double remain = minDistance - dist;
-			throw new TrackLayException(Texts.get("track.refused.too-close",
+			throw new TrackLayException(Texts.refusal("track.refused.too-close",
 					"min", format(minDistance), "distance", format(dist), "missing", format(remain)));
 		}
 	}

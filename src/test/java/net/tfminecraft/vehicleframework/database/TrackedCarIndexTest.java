@@ -15,7 +15,9 @@ import static org.mockito.Mockito.withSettings;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,6 +105,8 @@ class TrackedCarIndexTest {
 			throw new IllegalStateException("rollback");
 		}));
 		assertEquals(3, failure.getSuppressed().length);
+		assertEquals(3, Set.copyOf(List.of(failure.getSuppressed())).size());
+		assertTrue(Stream.of(failure.getSuppressed()).anyMatch(kept -> "rollback".equals(kept.getMessage())));
 	}
 
 	@Test

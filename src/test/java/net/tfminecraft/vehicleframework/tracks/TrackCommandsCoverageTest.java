@@ -387,7 +387,7 @@ class TrackCommandsCoverageTest {
     @Test
     void refusedLayHighlightsBlockingCoordinateAndPreventsImmediateRetry() throws Exception {
         refuses(new TrackLayException(
-                Texts.get("track.refused.block", "block", "wall", "x", 8, "y", 65, "z", 12), 8, 65, 12));
+                Texts.refusal("track.refused.block", "block", "wall", "x", 8, "y", 65, "z", 12), 8, 65, 12));
         TrackAnchorSession.setStart(player, start());
         TrackCommands.markEnd(player, end());
         assertTrue(said("Cannot lay track: wall in the way at 8, 65, 12"));
@@ -401,7 +401,7 @@ class TrackCommandsCoverageTest {
 
     @Test
     void refusedLayWithoutCoordinateStillReportsError() throws Exception {
-        refuses(new TrackLayException(Texts.get("track.refused.curve")));
+        refuses(new TrackLayException(Texts.refusal("track.refused.curve")));
         TrackCommands.finish(player, start(), end());
         assertTrue(said("can't curve onto that line"));
         highlights.verifyNoInteractions();
@@ -433,7 +433,7 @@ class TrackCommandsCoverageTest {
         TrackSpline rail = rail();
         nearby(rail);
         List<TrainBlockCollision.Obstruction> blocked = List.of(new TrainBlockCollision.Obstruction(8, 65, 14, 6));
-        TrackLayException error = new TrackLayException(Texts.get("track.refused.no-run"), blocked);
+        TrackLayException error = new TrackLayException(Texts.refusal("track.refused.no-run"), blocked);
         doThrow(error).when(registry).ensureFrogClear(eq(rail), anyDouble(), isNull());
         TrackCommands.startJunction(player, start());
         assertNull(TrackJunctionSession.get(player));
@@ -469,7 +469,7 @@ class TrackCommandsCoverageTest {
         verifyNoInteractions(displays);
         support.when(() -> TrackSupport.firstSitY(world, 8, 64, 20)).thenReturn(64d);
         when(registry.layTurnout(stem.getId(), 6, 1, "world", world, 8, 64.25, 20, 10_000))
-                .thenThrow(new TrackLayException(Texts.get("track.refused.junction-length", "blocks", 64)));
+                .thenThrow(new TrackLayException(Texts.refusal("track.refused.junction-length", "blocks", 64)));
         TrackCommands.markEnd(player, end());
         assertNotNull(TrackJunctionSession.get(player));
         assertTrue(said("at most 64 blocks long"));

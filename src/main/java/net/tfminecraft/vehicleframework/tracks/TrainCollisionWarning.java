@@ -65,9 +65,9 @@ public final class TrainCollisionWarning {
 			return Texts.get("train.collision.countdown", "train", Texts.word(train), "seconds", shownSeconds());
 		}
 
-		/** Whether both warnings read the same. */
-		boolean reads(Warning other) {
-			return other != null && train.equals(other.train) && shownSeconds() == other.shownSeconds();
+		/** Tells apart warnings that read differently. */
+		String reading() {
+			return train + " " + shownSeconds();
 		}
 	}
 
@@ -83,7 +83,7 @@ public final class TrainCollisionWarning {
 		double seconds;
 		long nextSound;
 		long lastWarned;
-		Warning shown;
+		String shown;
 
 		Alarm(Player player, BossBar bar) {
 			this.player = player;
@@ -416,7 +416,7 @@ public final class TrainCollisionWarning {
 				BossBar bar = Bukkit.createBossBar(text.legacy(), BarColor.RED, BarStyle.SEGMENTED_10);
 				bar.addPlayer(player);
 				alarm = new Alarm(player, bar);
-				alarm.shown = warning;
+				alarm.shown = warning.reading();
 				alarm.nextSound = tick;
 				ALARMS.put(player.getUniqueId(), alarm);
 				Long titled = TITLES.get(player.getUniqueId());
@@ -427,8 +427,8 @@ public final class TrainCollisionWarning {
 			}
 			alarm.seconds = warning.seconds();
 			alarm.lastWarned = tick;
-			if (!warning.reads(alarm.shown)) {
-				alarm.shown = warning;
+			if (!warning.reading().equals(alarm.shown)) {
+				alarm.shown = warning.reading();
 				alarm.bar.setTitle(warning.text().legacy());
 			}
 			alarm.bar.setProgress(Math.max(0, Math.min(1, warning.seconds() / Cache.trainCollisionWarningSeconds)));

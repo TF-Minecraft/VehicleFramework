@@ -158,7 +158,7 @@ public final class TrackRegistry {
 		Optional<TrackEnd> atB = findEnd(world, bx, by, bz);
 		if (atA.filter(e -> TrackBuildAnimator.isBuilding(e.spline.getId())).isPresent()
 				|| atB.filter(e -> TrackBuildAnimator.isBuilding(e.spline.getId())).isPresent()) {
-			throw new TrackLayException(Texts.get("track.refused.building"));
+			throw new TrackLayException(Texts.refusal("track.refused.building"));
 		}
 		TrackLog.layAttempt(world, ax, ay, az, bx, by, bz, atA.isPresent(), atB.isPresent());
 		try {
@@ -540,7 +540,7 @@ public final class TrackRegistry {
 		int n = extra.size();
 		float arrives = TrackCurve.endYaw(n > 2 ? extra.get(n - 3) : null, extra.get(n - 2), extra.get(n - 1));
 		if (Math.abs(ConvertedAngle.shortestDelta(arrives, arriveYaw)) > Cache.trackMaxTurnDegrees) {
-			throw new TrackLayException(Texts.get("track.refused.curve"));
+			throw new TrackLayException(Texts.refusal("track.refused.curve"));
 		}
 		return extra;
 	}
@@ -637,7 +637,7 @@ public final class TrackRegistry {
 		boolean asLaidOk = !(fromReversedAsLaid && fromOccupied) && !(toReversedAsLaid && toOccupied);
 		boolean flippedOk = !(!fromReversedAsLaid && fromOccupied) && !(!toReversedAsLaid && toOccupied);
 		if (!asLaidOk && !flippedOk) {
-			throw new TrackLayException(Texts.get("track.refused.train"));
+			throw new TrackLayException(Texts.refusal("track.refused.train"));
 		}
 		// The dropped track's junction refs are cleared anyway, so only the kept track's branch matters.
 		int fromBranchCost = junctionByBranch(from.spline.getId()).isPresent() ? 5 : 1;
@@ -652,7 +652,7 @@ public final class TrackRegistry {
 			boolean links = (junction.stemSplineId.equals(fromId) && branchIdEquals(junction, toId))
 					|| (junction.stemSplineId.equals(toId) && branchIdEquals(junction, fromId));
 			if (links) {
-				throw new TrackLayException(Texts.get("track.refused.own-end"));
+				throw new TrackLayException(Texts.refusal("track.refused.own-end"));
 			}
 		}
 		List<double[]> fromPart = points(from.spline, keepReversed);
@@ -701,7 +701,7 @@ public final class TrackRegistry {
 	private static void requireConnectionBudget(List<double[]> stroke, int budget) throws TrackLayException {
 		int cost = TrackPieces.cost(stroke);
 		if (cost > budget) {
-			throw new TrackLayException(Texts.get("track.refused.cost", "cost", cost, "have", budget));
+			throw new TrackLayException(Texts.refusal("track.refused.cost", "cost", cost, "have", budget));
 		}
 	}
 
@@ -811,7 +811,7 @@ public final class TrackRegistry {
 		try {
 			TrackSpline stem = splines.get(stemId);
 			if (stem == null) {
-				throw new TrackLayException(Texts.get("track.refused.junction-stem-missing"));
+				throw new TrackLayException(Texts.refusal("track.refused.junction-stem-missing"));
 			}
 			double frogS = TrackJunction.wrapS(s, stem.length(), stem.isLoop());
 			ensureFrogClear(stem, frogS, null);
@@ -824,7 +824,7 @@ public final class TrackRegistry {
 			Optional<TrackEnd> end = findEnd(world, x, y, z).filter(found -> !found.spline.getId().equals(stemId));
 			if (TrackBuildAnimator.isBuilding(stemId)
 					|| end.filter(e -> TrackBuildAnimator.isBuilding(e.spline.getId())).isPresent()) {
-				throw new TrackLayException(Texts.get("track.refused.building"));
+				throw new TrackLayException(Texts.refusal("track.refused.building"));
 			}
 			if (end.isPresent()) {
 				TrackEnd to = end.get();
@@ -846,7 +846,7 @@ public final class TrackRegistry {
 				ensureFrogClear(into.stem, into.s, null);
 				if (into.stem == stem && TrackJunction.arcDistance(frogS, into.s, stem.length(), stem.isLoop())
 						< Cache.trackMinJunctionSpacing) {
-					throw new TrackLayException(Texts.get("track.refused.junction-spacing",
+					throw new TrackLayException(Texts.refusal("track.refused.junction-spacing",
 							"blocks", (int) Math.round(Cache.trackMinJunctionSpacing)));
 				}
 				TrackPose frog = into.frog;
@@ -876,10 +876,10 @@ public final class TrackRegistry {
 		try {
 			TrackJunction junction = junctions.get(junctionId);
 			if (junction == null) {
-				throw new TrackLayException(Texts.get("track.refused.junction-missing"));
+				throw new TrackLayException(Texts.refusal("track.refused.junction-missing"));
 			}
 			if (junction.branchSplineId != null) {
-				throw new TrackLayException(Texts.get("track.refused.junction-taken"));
+				throw new TrackLayException(Texts.refusal("track.refused.junction-taken"));
 			}
 			TrackSpline stem = splines.get(junction.stemSplineId);
 			ensureFrogClear(stem, junction.s, junction.id);
@@ -955,7 +955,7 @@ public final class TrackRegistry {
 						+ (y - pose.y) * (y - pose.y)
 						+ (z - pose.z) * (z - pose.z));
 		if (chord > Cache.trackMaxJunctionLength) {
-			throw new TrackLayException(Texts.get("track.refused.junction-length",
+			throw new TrackLayException(Texts.refusal("track.refused.junction-length",
 					"blocks", (int) Math.round(Cache.trackMaxJunctionLength)));
 		}
 		List<double[]> extra = arriveYaw == null
@@ -965,7 +965,7 @@ public final class TrackRegistry {
 						Cache.trackDesiredGradeDegrees, Cache.trackMaxGradeDegrees, TrackGenerate.STEP)
 				: arriving(pose.x, pose.y, pose.z, yaw, x, y, z, arriveYaw);
 		if (polylineLength(extra) > Cache.trackMaxJunctionLength + 1e-6) {
-			throw new TrackLayException(Texts.get("track.refused.junction-length",
+			throw new TrackLayException(Texts.refusal("track.refused.junction-length",
 					"blocks", (int) Math.round(Cache.trackMaxJunctionLength)));
 		}
 		Set<UUID> ignoreTracks = new HashSet<>();
@@ -1121,11 +1121,11 @@ public final class TrackRegistry {
 
 	public TrackJunction putJunction(TrackJunction junction) throws TrackLayException {
 		if (junction == null) {
-			throw new TrackLayException(Texts.get("track.refused.junction-missing"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-missing"));
 		}
 		TrackSpline stem = splines.get(junction.stemSplineId);
 		if (stem == null) {
-			throw new TrackLayException(Texts.get("track.refused.junction-stem-missing"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-stem-missing"));
 		}
 		ensureStemLongEnoughForJunction(stem);
 		double s = TrackJunction.wrapS(junction.s, stem.length(), stem.isLoop());
@@ -1135,7 +1135,7 @@ public final class TrackRegistry {
 				&& existing.branchSplineId != null
 				&& placed.branchSplineId != null
 				&& !existing.branchSplineId.equals(placed.branchSplineId)) {
-			throw new TrackLayException(Texts.get("track.refused.junction-taken"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-taken"));
 		}
 		double min = Cache.trackMinJunctionSpacing;
 		for (TrackJunction other : junctions.values()) {
@@ -1149,7 +1149,7 @@ public final class TrackRegistry {
 				continue;
 			}
 			if (TrackJunction.arcDistance(placed.s, other.s, stem.length(), stem.isLoop()) < min) {
-				throw new TrackLayException(Texts.get("track.refused.junction-spacing",
+				throw new TrackLayException(Texts.refusal("track.refused.junction-spacing",
 							"blocks", (int) Math.round(min)));
 			}
 		}
@@ -1207,7 +1207,7 @@ public final class TrackRegistry {
 
 	public void ensureFrogClear(TrackSpline stem, double s, UUID ignoreId) throws TrackLayException {
 		if (stem == null) {
-			throw new TrackLayException(Texts.get("track.refused.junction-stem-missing"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-stem-missing"));
 		}
 		ensureStemLongEnoughForJunction(stem);
 		double frogS = TrackJunction.wrapS(s, stem.length(), stem.isLoop());
@@ -1224,10 +1224,10 @@ public final class TrackRegistry {
 			}
 			double dist = TrackJunction.arcDistance(frogS, other.s, stem.length(), stem.isLoop());
 			if (dist <= 1.0) {
-				throw new TrackLayException(Texts.get("track.refused.junction-taken"));
+				throw new TrackLayException(Texts.refusal("track.refused.junction-taken"));
 			}
 			if (dist < min) {
-				throw new TrackLayException(Texts.get("track.refused.junction-spacing",
+				throw new TrackLayException(Texts.refusal("track.refused.junction-spacing",
 							"blocks", (int) Math.round(min)));
 			}
 		}
@@ -1288,14 +1288,14 @@ public final class TrackRegistry {
 
 	public TrackJunction attachBranch(UUID junctionId, UUID branchId) throws TrackLayException {
 		if (junctionId == null || branchId == null) {
-			throw new TrackLayException(Texts.get("track.refused.junction-branch-missing"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-branch-missing"));
 		}
 		TrackJunction existing = junctions.get(junctionId);
 		if (existing == null) {
-			throw new TrackLayException(Texts.get("track.refused.junction-missing"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-missing"));
 		}
 		if (existing.branchSplineId != null && !existing.branchSplineId.equals(branchId)) {
-			throw new TrackLayException(Texts.get("track.refused.junction-taken"));
+			throw new TrackLayException(Texts.refusal("track.refused.junction-taken"));
 		}
 		return putJunction(existing.withBranch(branchId));
 	}
@@ -1527,7 +1527,7 @@ public final class TrackRegistry {
 
 	private void ensureStemLongEnoughForJunction(TrackSpline stem) throws TrackLayException {
 		if (!stem.isLoop() && stem.length() < Cache.trackMinLayDistance - 1e-9) {
-			throw new TrackLayException(Texts.get("track.refused.junction-short",
+			throw new TrackLayException(Texts.refusal("track.refused.junction-short",
 					"blocks", (int) Math.round(Cache.trackMinLayDistance)));
 		}
 	}
