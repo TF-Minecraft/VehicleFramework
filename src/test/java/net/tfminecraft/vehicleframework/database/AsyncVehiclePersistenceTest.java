@@ -128,6 +128,14 @@ class AsyncVehiclePersistenceTest {
     }
 
     @Test
+    void failedOwnerDeletionDoesNotReportSuccess() {
+        VehicleRepository repo = mock(VehicleRepository.class);
+        var row = snapshot("veh-error", "Cart", 2);
+        when(repo.deleteOwned(row)).thenThrow(new IllegalStateException("write failed"));
+        assertFalse(new VehiclePersistence(repo).deleteOwned(row));
+    }
+
+    @Test
     void deletionRequiresTheInspectedRowAndSurvivesReopening() throws Exception {
         File file = tempDir.resolve("delete.db").toFile();
         VehicleRepository repo = VehicleRepository.open(file);
