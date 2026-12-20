@@ -197,7 +197,12 @@ class BoneRuntimeCoverageTest {
     ModelBone replacement = bone("base", new Location(r.world, 1, 64, 3));
     vector.updateModel(model);
     assertSame(replacement, vector.getBase());
-    assertEquals(new Vector(1, 0, 0), vector.getVector());
+    // Coincident locations retain the last valid heading instead of jumping to +X.
+    assertEquals(new Vector(0, 0, 1), vector.getVector());
+    VectorBone freshCoincident = new VectorBone(
+        bone("base", new Location(r.world, 1, 64, 3)),
+        bone("aim", new Location(r.world, 1, 64, 3)));
+    assertEquals(new Vector(0, 0, 0), freshCoincident.getVector());
   }
 
   @Test
@@ -324,6 +329,11 @@ class BoneRuntimeCoverageTest {
       PacketListener adapter = capture.getAllValues().getFirst();
       Player driver = r.entity(Player.class, new Location(r.world, 0, 64, 0)),
           other = r.entity(Player.class, new Location(r.world, 1, 64, 0));
+      when(driver.isOnline()).thenReturn(true);
+      when(other.isOnline()).thenReturn(true);
+      when(driver.getCurrentInput()).thenReturn(null);
+      when(other.getCurrentInput()).thenReturn(null);
+      when(r.manager.getActiveRiders()).thenReturn(List.of(driver, other));
       r.bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(driver, other));
       PacketEvent event = mock(PacketEvent.class, RETURNS_DEEP_STUBS);
       when(event.getPlayer()).thenReturn(driver);
@@ -355,7 +365,8 @@ class BoneRuntimeCoverageTest {
       listener.unregisterPlayer(driver);
       clearInvocations(r.manager);
       r.tick();
-      verifyNoInteractions(r.manager);
+      verify(r.manager, never())
+          .inputPacket(any(), anyFloat(), anyFloat(), anyBoolean(), anyBoolean());
     }
   }
 

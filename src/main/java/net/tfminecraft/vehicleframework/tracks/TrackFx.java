@@ -95,15 +95,23 @@ public final class TrackFx {
 		if (world == null || pose == null || particle == null || count <= 0) {
 			return;
 		}
+		double y = pose.y + yOffset;
+		if (!Double.isFinite(pose.x) || !Double.isFinite(y) || !Double.isFinite(pose.z)) {
+			return;
+		}
+		java.util.List<org.bukkit.entity.Player> recipients = ImpactVfx.collectRecipients(
+				world, pose.x, y, pose.z, ImpactVfx.AMBIENT_VIEW_RANGE_SQ);
+		if (recipients.isEmpty()) {
+			return;
+		}
 		double[] right = rightOf(pose.yaw);
 		int n = Math.max(1, count);
 		Object data = blockData(particle, block);
-		double y = pose.y + yOffset;
 		for (int side : laneOffsets(width)) {
 			double x = pose.x + right[0] * side;
 			double z = pose.z + right[1] * side;
 			Location loc = new Location(world, x, y, z);
-			ImpactVfx.spawn(loc, particle, n, 0.12, 0.04, 0.12, extra, data);
+			ImpactVfx.spawnTo(recipients, loc, particle, n, 0.12, 0.04, 0.12, extra, data);
 		}
 	}
 

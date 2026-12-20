@@ -16,7 +16,7 @@ final class OccupiedChunkIndex {
 
 	record LiveLocation(String uuid, String world, int chunkX, int chunkZ) {}
 
-	void replace(Iterable<LiveLocation> liveRows) {
+	synchronized void replace(Iterable<LiveLocation> liveRows) {
 		byUuid.clear();
 		counts.clear();
 		if (liveRows == null) {
@@ -27,7 +27,7 @@ final class OccupiedChunkIndex {
 		}
 	}
 
-	void putLive(VehicleSnapshot snapshot) {
+	synchronized void putLive(VehicleSnapshot snapshot) {
 		if (snapshot == null || snapshot.isDeleted()) {
 			remove(snapshot == null ? null : snapshot.getUuid());
 			return;
@@ -39,14 +39,14 @@ final class OccupiedChunkIndex {
 				snapshot.getChunkZ()));
 	}
 
-	void putLive(LiveLocation location) {
+	synchronized void putLive(LiveLocation location) {
 		if (location == null) {
 			return;
 		}
 		putLive(location.uuid(), location.world(), location.chunkX(), location.chunkZ());
 	}
 
-	void putLive(String uuid, String world, int chunkX, int chunkZ) {
+	synchronized void putLive(String uuid, String world, int chunkX, int chunkZ) {
 		String key = normalizeUuid(uuid);
 		ChunkKey next = chunkKey(world, chunkX, chunkZ);
 		if (key == null || next == null) {
@@ -62,7 +62,7 @@ final class OccupiedChunkIndex {
 		counts.put(next, counts.getOrDefault(next, 0) + 1);
 	}
 
-	void remove(String uuid) {
+	synchronized void remove(String uuid) {
 		String key = normalizeUuid(uuid);
 		if (key == null) {
 			return;
@@ -73,12 +73,12 @@ final class OccupiedChunkIndex {
 		}
 	}
 
-	boolean isOccupied(String world, int chunkX, int chunkZ) {
+	synchronized boolean isOccupied(String world, int chunkX, int chunkZ) {
 		ChunkKey key = chunkKey(world, chunkX, chunkZ);
 		return key != null && counts.getOrDefault(key, 0) > 0;
 	}
 
-	int count(String world, int chunkX, int chunkZ) {
+	synchronized int count(String world, int chunkX, int chunkZ) {
 		ChunkKey key = chunkKey(world, chunkX, chunkZ);
 		if (key == null) {
 			return 0;

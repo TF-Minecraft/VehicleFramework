@@ -58,6 +58,11 @@ public final class TrackDisplayManager implements Listener {
 	// The pieces of each track by chunk. A chunk load used to test every piece of
 	// every track in the world. Rebuilt when the track's baked pieces change.
 	private final Map<UUID, SplineChunks> splineChunks = new HashMap<>();
+	// Reverse chunk index: world -> chunkKey -> splines/junctions intersecting that chunk.
+	private final Map<String, Map<Long, List<TrackSpline>>> chunkSplines = new HashMap<>();
+	private final Map<String, Map<Long, List<JunctionInChunk>>> chunkJunctions = new HashMap<>();
+	private TrackRegistry indexedRegistry;
+	private long indexedVersion = -1L;
 	private final Set<TrackVisual.Type> missingLogged = new HashSet<>();
 	private final Deque<ChunkRef> resyncQueue = new ArrayDeque<>();
 	private CommandSender resyncNotify;
@@ -122,6 +127,7 @@ public final class TrackDisplayManager implements Listener {
 		despawnAllSwitches();
 		missingSwitchLogged = false;
 		items.clear();
+		invalidateChunkIndex();
 		for (World world : Bukkit.getWorlds()) {
 			for (Chunk chunk : world.getLoadedChunks()) {
 				spawnSwitchesInChunk(chunk);
@@ -134,6 +140,7 @@ public final class TrackDisplayManager implements Listener {
 		missingLogged.clear();
 		items.clear();
 		splineChunks.clear();
+		invalidateChunkIndex();
 		TrackRegistry registry = VehicleFramework.getTrackRegistry();
 		if (registry != null) {
 			registry.invalidateAllVisuals();
@@ -314,6 +321,7 @@ public final class TrackDisplayManager implements Listener {
 		live.clear();
 		switches.clear();
 		splineChunks.clear();
+		invalidateChunkIndex();
 	}
 
 	public void spawnChunk(Chunk chunk) {
@@ -322,14 +330,25 @@ public final class TrackDisplayManager implements Listener {
 		if (registry == null) {
 			return;
 		}
-		for (TrackSpline spline : registry.inWorld(chunk.getWorld().getName())) {
+		String worldName = chunk.getWorld().getName();
+		ensureWorldIndex(registry, worldName);
+		long key = TrackChunks.key(chunk.getX(), chunk.getZ());
+		List<TrackSpline> splinesInChunk = chunkSplines
+				.getOrDefault(worldName, Map.of())
+				.getOrDefault(key, List.of());
+		for (TrackSpline spline : splinesInChunk) {
 			if (TrackBuildAnimator.isBuilding(spline.getId())) {
 				TrackBuildAnimator.spawnIntoChunk(spline, chunk);
 			} else {
 				spawnSplineInChunk(spline, chunk);
 			}
 		}
-		spawnSwitchesInChunk(chunk);
+		List<JunctionInChunk> junctionsInChunk = chunkJunctions
+				.getOrDefault(worldName, Map.of())
+				.getOrDefault(key, List.of());
+		for (JunctionInChunk entry : junctionsInChunk) {
+			spawnSwitchInChunk(entry.junction(), entry.stem(), chunk);
+		}
 	}
 
 	public void breakInRadius(Location center, double radius) {
@@ -509,6 +528,10 @@ public final class TrackDisplayManager implements Listener {
 
 	/** The pieces of {@code spline} in one chunk, in the order {@code visuals()} lists them. */
 	private List<TrackVisual> visualsInChunk(TrackSpline spline, int cx, int cz) {
+		return splineChunksFor(spline).byChunk().getOrDefault(TrackChunks.key(cx, cz), List.of());
+	}
+
+	private SplineChunks splineChunksFor(TrackSpline spline) {
 		List<TrackVisual> visuals = spline.visuals();
 		SplineChunks cached = splineChunks.get(spline.getId());
 		// Any edit, replace or resync bakes a new list, so the same list means the same pieces.
@@ -516,7 +539,60 @@ public final class TrackDisplayManager implements Listener {
 			cached = new SplineChunks(visuals, TrackChunks.byChunk(visuals));
 			splineChunks.put(spline.getId(), cached);
 		}
-		return cached.byChunk().getOrDefault(TrackChunks.key(cx, cz), List.of());
+		return cached;
+	}
+
+	private void invalidateChunkIndex() {
+		chunkSplines.clear();
+		chunkJunctions.clear();
+		indexedVersion = -1L;
+	}
+
+	private void ensureWorldIndex(TrackRegistry registry, String worldName) {
+		long ver = registry.version();
+		// A real TrackRegistry starts at version 1; 0 indicates an unversioned mock in tests.
+		if (ver == 0L || registry != indexedRegistry || ver != indexedVersion) {
+			chunkSplines.clear();
+			chunkJunctions.clear();
+			indexedRegistry = registry;
+			indexedVersion = ver;
+		}
+		if (chunkSplines.containsKey(worldName)) {
+			return;
+		}
+		Map<Long, List<TrackSpline>> byChunk = new HashMap<>();
+		Map<Long, List<JunctionInChunk>> jByChunk = new HashMap<>();
+		List<TrackSpline> worldSplines = registry.inWorld(worldName);
+		Map<UUID, List<TrackJunction>> byStem = null;
+		List<TrackJunction> junctions = registry.junctions();
+		if (junctions != null && !junctions.isEmpty()) {
+			byStem = new HashMap<>();
+			for (TrackJunction junction : junctions) {
+				byStem.computeIfAbsent(junction.stemSplineId, k -> new ArrayList<>()).add(junction);
+			}
+		}
+		for (TrackSpline spline : worldSplines) {
+			SplineChunks cached = splineChunksFor(spline);
+			for (Long chunkKey : cached.byChunk().keySet()) {
+				byChunk.computeIfAbsent(chunkKey, k -> new ArrayList<>()).add(spline);
+			}
+			if (byStem != null) {
+				List<TrackJunction> on = byStem.get(spline.getId());
+				if (on != null) {
+					for (TrackJunction junction : on) {
+						if (junction == null || junction.branchSplineId == null) {
+							continue;
+						}
+						TrackSwitchPose pose = switchPose(spline, junction);
+						long jKey = TrackChunks.key(TrackChunks.chunkCoord(pose.x), TrackChunks.chunkCoord(pose.z));
+						jByChunk.computeIfAbsent(jKey, k -> new ArrayList<>())
+								.add(new JunctionInChunk(junction, spline));
+					}
+				}
+			}
+		}
+		chunkSplines.put(worldName, byChunk);
+		chunkJunctions.put(worldName, jByChunk);
 	}
 
 	private void spawnSwitchesInChunk(Chunk chunk) {
@@ -524,23 +600,14 @@ public final class TrackDisplayManager implements Listener {
 		if (registry == null) {
 			return;
 		}
-		List<TrackJunction> junctions = registry.junctions();
-		if (junctions.isEmpty()) {
-			return;
-		}
-		// One pass over the junctions instead of one per track in the world.
-		Map<UUID, List<TrackJunction>> byStem = new HashMap<>();
-		for (TrackJunction junction : junctions) {
-			byStem.computeIfAbsent(junction.stemSplineId, k -> new ArrayList<>()).add(junction);
-		}
-		for (TrackSpline spline : registry.inWorld(chunk.getWorld().getName())) {
-			List<TrackJunction> on = byStem.get(spline.getId());
-			if (on == null) {
-				continue;
-			}
-			for (TrackJunction junction : on) {
-				spawnSwitchInChunk(junction, spline, chunk);
-			}
+		String worldName = chunk.getWorld().getName();
+		ensureWorldIndex(registry, worldName);
+		long key = TrackChunks.key(chunk.getX(), chunk.getZ());
+		List<JunctionInChunk> junctionsInChunk = chunkJunctions
+				.getOrDefault(worldName, Map.of())
+				.getOrDefault(key, List.of());
+		for (JunctionInChunk entry : junctionsInChunk) {
+			spawnSwitchInChunk(entry.junction(), entry.stem(), chunk);
 		}
 	}
 
@@ -557,6 +624,9 @@ public final class TrackDisplayManager implements Listener {
 			return;
 		}
 		for (TrackJunction junction : registry.junctionsOn(spline.getId())) {
+			if (junction == null || junction.branchSplineId == null) {
+				continue;
+			}
 			TrackSwitchPose pose = switchPose(spline, junction);
 			int cx = TrackChunks.chunkCoord(pose.x);
 			int cz = TrackChunks.chunkCoord(pose.z);
@@ -613,13 +683,7 @@ public final class TrackDisplayManager implements Listener {
 	}
 
 	private void spawnSwitchInChunk(TrackJunction junction, TrackSpline stem, Chunk chunk) {
-		if (junction == null || junction.branchSplineId == null || stem == null || chunk == null) {
-			return;
-		}
 		TrackSwitchPose pose = switchPose(stem, junction);
-		if (!TrackChunks.inChunk(pose.x, pose.z, chunk.getX(), chunk.getZ())) {
-			return;
-		}
 		despawnSwitch(junction.id);
 		ItemStack item = itemFromPath(Cache.trackSwitchItem);
 		if (item == null) {
@@ -871,7 +935,13 @@ public final class TrackDisplayManager implements Listener {
 		if (registry == null) {
 			return;
 		}
-		for (TrackSpline spline : registry.inWorld(chunk.getWorld().getName())) {
+		String worldName = chunk.getWorld().getName();
+		ensureWorldIndex(registry, worldName);
+		long key = TrackChunks.key(chunk.getX(), chunk.getZ());
+		List<TrackSpline> splinesInChunk = chunkSplines
+				.getOrDefault(worldName, Map.of())
+				.getOrDefault(key, List.of());
+		for (TrackSpline spline : splinesInChunk) {
 			if (TrackBuildAnimator.isBuilding(spline.getId())) {
 				TrackBuildAnimator.spawnIntoChunk(spline, chunk);
 			} else {
@@ -986,5 +1056,8 @@ public final class TrackDisplayManager implements Listener {
 	}
 
 	private record SplineChunks(List<TrackVisual> visuals, Map<Long, List<TrackVisual>> byChunk) {
+	}
+
+	private record JunctionInChunk(TrackJunction junction, TrackSpline stem) {
 	}
 }

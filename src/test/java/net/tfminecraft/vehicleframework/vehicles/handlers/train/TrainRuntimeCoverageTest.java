@@ -249,6 +249,9 @@ class TrainRuntimeCoverageTest {
             when(player.getLocation()).thenReturn(new Location(world, 1, 66, 0)); body.place(frame(1.5)); DeckRiders.tick(List.of(car.vehicle)); assertEquals(3, moves.size()); assertArrayEquals(new double[]{.5, 0, 0}, moves.getLast(), 1e-9);
             relative.when(() -> RelativeMove.send(eq(player), anyDouble(), anyDouble(), anyDouble(), anyFloat())).thenReturn(false);
             body.place(frame(1)); DeckRiders.tick(List.of(car.vehicle)); assertEquals(frame(1), body.carried());
+            // Genuine teleport (>16 blocks) resets predicted shift history.
+            when(player.getLocation()).thenReturn(new Location(world, 100, 66, 0));
+            body.place(frame(1.5)); DeckRiders.tick(List.of(car.vehicle));
         }
     }
 

@@ -103,9 +103,17 @@ public class CustomEffect {
 		int amount = Integer.parseInt(info.split("\\;")[2]);
 		double spread = Double.parseDouble(info.split("\\;")[3]);
 		double speed = Double.parseDouble(info.split("\\;")[4]);
+		Location baseLoc = bone.getBaseLocation();
+		Vector baseDir = bone.getVector();
+		if (baseLoc == null || baseLoc.getWorld() == null
+				|| !Double.isFinite(baseLoc.getX()) || !Double.isFinite(baseLoc.getY()) || !Double.isFinite(baseLoc.getZ())
+				|| !Double.isFinite(spread) || !Double.isFinite(speed)) {
+			return;
+		}
 		for(Player p : players) {
+			if (p == null || !p.isOnline() || p.getWorld() != baseLoc.getWorld()) continue;
 			for (int i = 0; i < amount; i++) {
-	            Vector particleDirection = bone.getVector().clone();
+	            Vector particleDirection = baseDir.clone();
 
 	            double randomX = (Math.random() - 0.5) * spread;
 	            double randomY = (Math.random() - 0.5) * spread;
@@ -113,11 +121,13 @@ public class CustomEffect {
 	            
 	            particleDirection.add(new Vector(randomX, randomY, randomZ));
 
-	            particleDirection.normalize();
+	            if (particleDirection.lengthSquared() >= 1e-12) {
+	            	particleDirection.normalize();
+	            }
 
 	            p.spawnParticle(
 	                particle,
-	                bone.getBaseLocation(),
+	                baseLoc,
 	                0,
 	                particleDirection.getX(), particleDirection.getY(), particleDirection.getZ(),
 	                speed

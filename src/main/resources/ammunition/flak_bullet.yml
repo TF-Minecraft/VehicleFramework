@@ -11,7 +11,7 @@ flak_bullet:
     range: 160.0
     particles:
         smoke:
-            particle: SMOKE_NORMAL
+            particle: SMOKE
             amount: 1
             spread: 0.03
             speed: 0.03

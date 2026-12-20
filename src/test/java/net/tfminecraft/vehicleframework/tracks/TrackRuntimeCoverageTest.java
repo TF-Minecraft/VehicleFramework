@@ -339,7 +339,9 @@ class TrackRuntimeCoverageTest {
 
     @Test void trackEffectsUseConfiguredLanePositionsParticleDataAndSounds() {
         List<Location> particles = new ArrayList<>(); List<Object> payloads = new ArrayList<>();
-        effects.when(() -> ImpactVfx.spawn(any(), any(), anyInt(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any())).thenAnswer(call -> { particles.add(call.getArgument(0)); payloads.add(call.getArgument(7)); return null; });
+        Player observer = mock(Player.class);
+        effects.when(() -> ImpactVfx.collectRecipients(any(), anyDouble(), anyDouble(), anyDouble(), anyDouble())).thenReturn(List.of(observer));
+        effects.when(() -> ImpactVfx.spawnTo(anyList(), any(), any(), anyInt(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any())).thenAnswer(call -> { particles.add(call.getArgument(1)); payloads.add(call.getArgument(8)); return null; });
         BlockData data = mock(BlockData.class); bukkit.when(() -> Bukkit.createBlockData(Material.STONE)).thenReturn(data);
         Cache.trackFxParticle = Particle.BLOCK; Cache.trackFxBlock = Material.STONE; Cache.trackFxCount = 2; Cache.trackFxWidth = 3; Cache.trackFxYOffset = .2;
         TrackPose pose = new TrackPose(1, 64, 3, 0, 0); TrackFx.crumbs(world, pose); assertEquals(3, particles.size()); assertEquals(List.of(0., 1., 2.), particles.stream().map(Location::getX).toList()); assertTrue(particles.stream().allMatch(at -> at.getY() == 64.2)); assertEquals(List.of(data, data, data), payloads);

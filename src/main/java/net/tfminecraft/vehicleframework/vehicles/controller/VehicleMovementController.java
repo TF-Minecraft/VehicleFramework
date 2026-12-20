@@ -461,12 +461,15 @@ public class VehicleMovementController implements MovementInterface{
 		} else {
 			terrainRest.reset();
 		}
-		e.teleport(result.location);
-		e.setVelocity(result.velocity);
+		if (isFiniteLocation(result.location)) {
+			e.teleport(result.location);
+		}
+		Vector safeVelocity = isFiniteVector(result.velocity) ? result.velocity : new Vector(0, 0, 0);
+		e.setVelocity(safeVelocity);
 		if (v.hasComponent(Component.HARNESS)) {
 			((Harness) v.getComponent(Component.HARNESS)).syncMountedEntities();
 		}
-		if (result.tilt != null) {
+		if (result.tilt != null && Float.isFinite(result.tilt.pitchDeg) && Float.isFinite(result.tilt.rollDeg)) {
 			rotator.rotateToTarget(
 					rotator.getDriveYaw(),
 					result.tilt.pitchDeg,
@@ -476,7 +479,7 @@ public class VehicleMovementController implements MovementInterface{
 					true,
 					true);
 		}
-		propagate(result.velocity, dir);
+		propagate(safeVelocity, dir);
 		if (!v.isTrain()) {
 			animateMove(dir);
 		}
@@ -498,8 +501,31 @@ public class VehicleMovementController implements MovementInterface{
 			return velocity;
 		}
 		if(!v.hasComponent(Component.ENGINE)) return velocity;
-		if(v.getThrottle().getCurrent() < 20 && !v.getLocation().clone().add(0, -0.5, 0).getBlock().isPassable()) velocity.setY(0);
+		if(v.getThrottle().getCurrent() < 20) {
+			Location below = v.getLocation().clone().add(0, -0.5, 0);
+			if (below.getWorld() != null
+					&& below.getWorld().isChunkLoaded(below.getBlockX() >> 4, below.getBlockZ() >> 4)
+					&& !below.getBlock().isPassable()) {
+				velocity.setY(0);
+			}
+		}
 		return velocity;
+	}
+
+	private static boolean isFiniteLocation(Location loc) {
+		return loc != null
+				&& Double.isFinite(loc.getX())
+				&& Double.isFinite(loc.getY())
+				&& Double.isFinite(loc.getZ())
+				&& Float.isFinite(loc.getYaw())
+				&& Float.isFinite(loc.getPitch());
+	}
+
+	private static boolean isFiniteVector(Vector vec) {
+		return vec != null
+				&& Double.isFinite(vec.getX())
+				&& Double.isFinite(vec.getY())
+				&& Double.isFinite(vec.getZ());
 	}
 	
 	public void setAnimation() {

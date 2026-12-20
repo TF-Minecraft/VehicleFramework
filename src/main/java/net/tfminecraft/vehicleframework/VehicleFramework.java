@@ -131,6 +131,7 @@ public class VehicleFramework extends JavaPlugin{
 		if (trackRegistry != null) {
 			trackRegistry.close();
 		}
+		VehiclePersistence.shutdownAsync();
 		VehiclePersistence persistence = VehiclePersistence.current();
 		if (persistence != null) {
 			persistence.checkpointWal(true);
@@ -342,6 +343,7 @@ public class VehicleFramework extends JavaPlugin{
 
 	public void reload() {
 		PersistenceLog.append("RELOAD_BEGIN loaded=" + vehicleManager.get().size());
+		VehiclePersistence.flushAsync();
 		vehicleManager.unloadAll();
 		vehicleManager.getSpawnManager().save();
 		Cache.removeLights();

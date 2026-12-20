@@ -11,6 +11,7 @@ public class VectorBone {
 	
 	private ModelBone base;
 	private ModelBone align;
+	private Vector lastValidDirection;
 	
 	public VectorBone(ModelBone b, ModelBone a) {
 		id = b.getBoneId();
@@ -48,22 +49,32 @@ public class VectorBone {
 	}
 	
 	public Vector getVector() {
+		if (base == null || align == null) {
+			return fallbackDirection();
+		}
 		Location spawnLocation = base.getLocation();
 		Location alignmentLocation = align.getLocation();
-
-		// Check if both locations are the same (by comparing coordinates)
-		if (spawnLocation.getX() == alignmentLocation.getX() &&
-			spawnLocation.getY() == alignmentLocation.getY() &&
-			spawnLocation.getZ() == alignmentLocation.getZ()) {
-			return new Vector(1, 0, 0); // Default direction
+		if (spawnLocation == null || alignmentLocation == null
+				|| !isFiniteLocation(spawnLocation) || !isFiniteLocation(alignmentLocation)) {
+			return fallbackDirection();
 		}
 
-
 		Vector direction = alignmentLocation.toVector().subtract(spawnLocation.toVector());
-
-		
+		double lenSq = direction.lengthSquared();
+		if (!Double.isFinite(lenSq) || lenSq < 1e-12) {
+			return fallbackDirection();
+		}
 
 		direction.normalize();
+		lastValidDirection = direction.clone();
 		return direction;
+	}
+
+	private Vector fallbackDirection() {
+		return lastValidDirection != null ? lastValidDirection.clone() : new Vector(0, 0, 0);
+	}
+
+	private static boolean isFiniteLocation(Location loc) {
+		return Double.isFinite(loc.getX()) && Double.isFinite(loc.getY()) && Double.isFinite(loc.getZ());
 	}
 }

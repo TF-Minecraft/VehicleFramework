@@ -53,7 +53,8 @@ public class FloatController {
 			Location loc = entity.getLocation();
 			Double surface = findWaterSurfaceY(loc);
 			// Deeply submerged boats still need lift when the surface is outside the local scan.
-			if (surface == null && LocationChecker.hasDeepWaterAtCentre(loc.getBlock())) {
+			if (surface == null && isBlockLoaded(loc.getWorld(), loc.getBlockX(), loc.getBlockZ())
+					&& LocationChecker.hasDeepWaterAtCentre(loc.getBlock())) {
 				surface = loc.getY() + MAX_DEPTH;
 			}
 			if (surface != null) {
@@ -131,7 +132,10 @@ public class FloatController {
 		return Math.min(MAX_UPRIVER_LIFT, rise * 0.5);
 	}
 
-	private Double findWaterSurfaceY(Location loc) {
+	Double findWaterSurfaceY(Location loc) {
+		if (loc == null || !isBlockLoaded(loc.getWorld(), loc.getBlockX(), loc.getBlockZ())) {
+			return null;
+		}
 		int x = loc.getBlockX();
 		int z = loc.getBlockZ();
 		int startY = loc.getBlockY();
@@ -154,6 +158,7 @@ public class FloatController {
 		if (entity == null || !entity.isValid()) return;
 
 		World world = entity.getWorld();
+		if (world == null) return;
 		Location loc = entity.getLocation();
 		// Nothing but a player placing one puts a pad beside a parked boat, so scan on
 		// the first tick and then only after the boat enters another block.
@@ -172,6 +177,9 @@ public class FloatController {
 
 		for (int x = (int) Math.floor(box.getMinX()); x <= (int) Math.floor(box.getMaxX()); x++) {
 			for (int z = (int) Math.floor(box.getMinZ()); z <= (int) Math.floor(box.getMaxZ()); z++) {
+				if (!isBlockLoaded(world, x, z)) {
+					continue;
+				}
 				// Climb each column from the bottom of the box and stop at the first air.
 				// A pad needs water or ice right under it, and water falls through air,
 				// so above the first air over the surface there is only sky.
@@ -208,7 +216,12 @@ public class FloatController {
 			return false;
 		}
 
-		if (LocationChecker.hasDeepWaterAtCentre(entity.getLocation().getBlock())) return true;
+		World world = entity.getWorld();
+		Location loc = entity.getLocation();
+		if (world == null || loc == null || !isBlockLoaded(world, loc.getBlockX(), loc.getBlockZ())) {
+			return false;
+		}
+		if (LocationChecker.hasDeepWaterAtCentre(loc.getBlock())) return true;
 
 		BoundingBox box = entity.getBoundingBox();
 		int waterCount = 0;
@@ -220,8 +233,9 @@ public class FloatController {
 		int maxZ = (int) Math.floor(box.getMaxZ());
 		int minY = (int) Math.floor(box.getMinY());
 		int midY = (int) Math.floor((box.getMinY() + box.getMaxY()) / 2.0);
-
-		World world = entity.getWorld();
+		if (!isAreaLoaded(world, minX, maxX, minZ, maxZ)) {
+			return false;
+		}
 		// A box under two blocks tall samples one layer twice; count it twice without reading it again.
 		int layers = midY == minY ? 1 : 2;
 		int weight = 3 - layers;
@@ -261,15 +275,33 @@ public class FloatController {
 		return LocationChecker.isLiquidOrWater(block);
 	}
 
-	private boolean checkSink(ActiveVehicle v) {
+	boolean checkSink(ActiveVehicle v) {
 		Entity entity = v.getEntity();
 		if (entity != null && entity.isValid() && entity instanceof LivingEntity) {
 			Location location = entity.getLocation().clone();
 			location.add(0, 2, 0);
+			if (!isBlockLoaded(location.getWorld(), location.getBlockX(), location.getBlockZ())) {
+				return false;
+			}
 			Block block = location.getBlock();
 
 			if (block.isLiquid()) {
 				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isBlockLoaded(World world, int x, int z) {
+		return world != null && world.isChunkLoaded(x >> 4, z >> 4);
+	}
+
+	private static boolean isAreaLoaded(World world, int minX, int maxX, int minZ, int maxZ) {
+		for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+			for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+				if (!world.isChunkLoaded(cx, cz)) {
+					return false;
+				}
 			}
 		}
 		return true;

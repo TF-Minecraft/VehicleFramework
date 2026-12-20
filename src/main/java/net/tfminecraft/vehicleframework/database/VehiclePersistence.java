@@ -1,12 +1,22 @@
 package net.tfminecraft.vehicleframework.database;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -24,8 +34,58 @@ import net.tfminecraft.vehicleframework.vehicles.VehicleHealthDecay;
 
 public final class VehiclePersistence {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	private static final Object WRITER_LOCK = new Object();
+	private static final Map<VehicleRepository, WriteTracker> TRACKERS = new WeakHashMap<>();
+	private static ExecutorService asyncWriter;
 
 	private final VehicleRepository repository;
+
+	private record QueuedSnapshot(VehicleSnapshot snapshot, long seq) {
+	}
+
+	/**
+	 * Per-repository monotonic write-generation and tombstone tracker. Ensures queued async
+	 * checkpoint snapshots can never overwrite a newer main-thread save/unload or resurrect a
+	 * tombstoned vehicle.
+	 */
+	private static final class WriteTracker {
+		private final AtomicLong seq = new AtomicLong();
+		private final Map<String, Long> latestSeq = new ConcurrentHashMap<>();
+		private final Set<String> tombstoned = ConcurrentHashMap.newKeySet();
+		private int pendingBatches;
+
+		synchronized long recordLive(String uuid) {
+			long next = seq.incrementAndGet();
+			tombstoned.remove(uuid);
+			latestSeq.put(uuid, next);
+			return next;
+		}
+
+		synchronized void recordTombstone(String uuid) {
+			long next = seq.incrementAndGet();
+			tombstoned.add(uuid);
+			latestSeq.put(uuid, next);
+		}
+
+		synchronized boolean isCurrentAndLive(String uuid, long expectedSeq) {
+			if (uuid == null || uuid.isBlank() || tombstoned.contains(uuid)) {
+				return false;
+			}
+			Long latest = latestSeq.get(uuid);
+			return latest == null || latest <= expectedSeq;
+		}
+
+		synchronized void beginBatch() {
+			pendingBatches++;
+		}
+
+		synchronized void endBatch() {
+			if (pendingBatches > 0 && --pendingBatches == 0) {
+				latestSeq.clear();
+				tombstoned.clear();
+			}
+		}
+	}
 
 	public VehiclePersistence(VehicleRepository repository) {
 		this.repository = repository;
@@ -43,6 +103,51 @@ public final class VehiclePersistence {
 		return repository;
 	}
 
+	private static WriteTracker trackerFor(VehicleRepository repo) {
+		synchronized (TRACKERS) {
+			return TRACKERS.computeIfAbsent(repo, k -> new WriteTracker());
+		}
+	}
+
+	private static ExecutorService writerExecutor() {
+		synchronized (WRITER_LOCK) {
+			if (asyncWriter == null || asyncWriter.isShutdown() || asyncWriter.isTerminated()) {
+				asyncWriter = Executors.newSingleThreadExecutor(r -> {
+					Thread t = new Thread(r, "VF-SQLite-Writer");
+					t.setDaemon(true);
+					return t;
+				});
+			}
+			return asyncWriter;
+		}
+	}
+
+	/** Waits for all queued async persistence tasks to finish cleanly. */
+	public static void flushAsync() {
+		ExecutorService exec;
+		synchronized (WRITER_LOCK) {
+			exec = asyncWriter;
+		}
+		if (exec == null || exec.isShutdown() || exec.isTerminated()) {
+			return;
+		}
+		CompletableFuture.runAsync(() -> {}, exec).join();
+	}
+
+	/** Flushes pending async writes and shuts down the background writer thread (for disable). */
+	public static void shutdownAsync() {
+		ExecutorService exec;
+		synchronized (WRITER_LOCK) {
+			exec = asyncWriter;
+			asyncWriter = null;
+		}
+		if (exec == null) {
+			return;
+		}
+		CompletableFuture.runAsync(() -> {}, exec).join();
+		exec.shutdown();
+	}
+
 	public boolean saveLive(ActiveVehicle vehicle) {
 		return saveLiveResult(vehicle).isSaved();
 	}
@@ -56,7 +161,14 @@ public final class VehiclePersistence {
 			if (attempt.snapshot().isEmpty()) {
 				return resolveFailedLiveSave(uuidOf(vehicle), attempt.failureReason());
 			}
-			if (repository.saveLive(attempt.snapshot().get())) {
+			VehicleSnapshot snapshot = attempt.snapshot().get();
+			WriteTracker tracker = trackerFor(repository);
+			boolean written;
+			synchronized (tracker) {
+				tracker.recordLive(snapshot.getUuid());
+				written = repository.saveLive(snapshot);
+			}
+			if (written) {
 				return VehiclePersistResult.saved();
 			}
 			return resolveFailedLiveSave(uuidOf(vehicle), "SQL wrote 0 rows");
@@ -65,6 +177,129 @@ public final class VehiclePersistence {
 			return resolveFailedLiveSave(
 					uuidOf(vehicle),
 					message == null || message.isBlank() ? "SQLite save failed" : "SQLite save failed: " + message);
+		}
+	}
+
+	/**
+	 * Captures immutable snapshots on the calling (main) thread, then writes the batch,
+	 * runs a PASSIVE WAL checkpoint, and optionally performs a {@code VACUUM INTO} backup
+	 * on the single ordered background writer thread. Never touches Bukkit objects off-thread.
+	 */
+	public Future<?> checkpointAsync(
+			Collection<ActiveVehicle> vehicles,
+			boolean runBackup,
+			BiConsumer<ActiveVehicle, VehiclePersistResult> onSnapshotFailure) {
+		if (repository == null) {
+			return CompletableFuture.completedFuture(null);
+		}
+		WriteTracker tracker = trackerFor(repository);
+		List<QueuedSnapshot> queued = new ArrayList<>();
+		if (vehicles != null) {
+			for (ActiveVehicle vehicle : vehicles) {
+				if (vehicle == null || vehicle.isDestroyed()) {
+					continue;
+				}
+				ActiveVehicleSnapshotFactory.SnapshotAttempt attempt = ActiveVehicleSnapshotFactory.tryFromLive(vehicle);
+				if (attempt.snapshot().isEmpty()) {
+					VehiclePersistResult failed = resolveFailedLiveSave(uuidOf(vehicle), attempt.failureReason());
+					if (failed.isFailed() && onSnapshotFailure != null) {
+						onSnapshotFailure.accept(vehicle, failed);
+					}
+					continue;
+				}
+				VehicleSnapshot snapshot = attempt.snapshot().get();
+				long seq = tracker.recordLive(snapshot.getUuid());
+				queued.add(new QueuedSnapshot(snapshot, seq));
+			}
+		}
+		File backupDir = null;
+		if (runBackup) {
+			File dataFolder = VehicleFramework.plugin == null ? null : VehicleFramework.plugin.getDataFolder();
+			if (dataFolder != null) {
+				backupDir = VehicleSqliteBackup.backupDir(dataFolder);
+			}
+		}
+		return submitAsyncCheckpoint(queued, tracker, backupDir);
+	}
+
+	/** Package-private helper for direct snapshot-level async checkpointing and tests. */
+	Future<?> submitSnapshotsAsync(List<VehicleSnapshot> snapshots, File backupDir) {
+		if (repository == null) {
+			return CompletableFuture.completedFuture(null);
+		}
+		WriteTracker tracker = trackerFor(repository);
+		List<QueuedSnapshot> queued = new ArrayList<>();
+		if (snapshots != null) {
+			for (VehicleSnapshot snapshot : snapshots) {
+				if (snapshot == null || snapshot.getUuid() == null || snapshot.getUuid().isBlank()) {
+					continue;
+				}
+				long seq = tracker.recordLive(snapshot.getUuid());
+				queued.add(new QueuedSnapshot(snapshot, seq));
+			}
+		}
+		return submitAsyncCheckpoint(queued, tracker, backupDir);
+	}
+
+	private Future<?> submitAsyncCheckpoint(
+			List<QueuedSnapshot> queued, WriteTracker tracker, File backupDir) {
+		VehicleRepository repo = this.repository;
+		tracker.beginBatch();
+		return writerExecutor().submit(() -> {
+			try {
+				if (!queued.isEmpty()) {
+					writeBatchWithGuards(repo, tracker, queued);
+				}
+				try {
+					repo.checkpointWal(false);
+				} catch (Exception ex) {
+					log("SQLite async WAL checkpoint failed: " + ex.getMessage());
+				}
+				if (backupDir != null) {
+					try {
+						repo.vacuumIntoBackup(backupDir);
+					} catch (Exception ex) {
+						log("SQLite async VACUUM INTO backup failed: " + ex.getMessage());
+					}
+				}
+			} finally {
+				tracker.endBatch();
+			}
+		});
+	}
+
+	private static void writeBatchWithGuards(
+			VehicleRepository repo, WriteTracker tracker, List<QueuedSnapshot> queued) {
+		try {
+			synchronized (tracker) {
+				repo.runInTransaction(() -> {
+					for (QueuedSnapshot item : queued) {
+						String uuid = item.snapshot().getUuid();
+						if (!tracker.isCurrentAndLive(uuid, item.seq())) {
+							continue;
+						}
+						repo.saveLive(item.snapshot());
+					}
+				});
+			}
+			return;
+		} catch (RuntimeException ex) {
+			String message = ex.getMessage();
+			log("SQLite async checkpoint transaction failed, saving vehicles one by one"
+					+ (message == null || message.isBlank() ? "" : ": " + message));
+		}
+		for (QueuedSnapshot item : queued) {
+			String uuid = item.snapshot().getUuid();
+			try {
+				synchronized (tracker) {
+					if (!tracker.isCurrentAndLive(uuid, item.seq())) {
+						continue;
+					}
+					repo.saveLive(item.snapshot());
+				}
+			} catch (Exception ex) {
+				log("SQLite async save failed for " + uuid + ": " + ex.getMessage());
+			}
 		}
 	}
 
@@ -79,11 +314,14 @@ public final class VehiclePersistence {
 		}
 		if (repository != null) {
 			try {
-				repository.runInTransaction(() -> {
-					for (ActiveVehicle vehicle : vehicles) {
-						results.put(vehicle, saveLiveResult(vehicle));
-					}
-				});
+				WriteTracker tracker = trackerFor(repository);
+				synchronized (tracker) {
+					repository.runInTransaction(() -> {
+						for (ActiveVehicle vehicle : vehicles) {
+							results.put(vehicle, saveLiveResult(vehicle));
+						}
+					});
+				}
 				return results;
 			} catch (RuntimeException ex) {
 				String message = ex.getMessage();
@@ -118,10 +356,14 @@ public final class VehiclePersistence {
 
 	public boolean saveLive(VehicleSnapshot snapshot) {
 		try {
-			if (repository == null) {
+			if (repository == null || snapshot == null) {
 				return false;
 			}
-			return repository.saveLive(snapshot);
+			WriteTracker tracker = trackerFor(repository);
+			synchronized (tracker) {
+				tracker.recordLive(snapshot.getUuid());
+				return repository.saveLive(snapshot);
+			}
 		} catch (Exception ex) {
 			log("SQLite save failed: " + ex.getMessage());
 			return false;
@@ -146,8 +388,12 @@ public final class VehiclePersistence {
 			if (repository == null || uuid == null || uuid.isBlank()) {
 				return false;
 			}
-			if (repository.tombstone(uuid) > 0) {
-				return true;
+			WriteTracker tracker = trackerFor(repository);
+			synchronized (tracker) {
+				tracker.recordTombstone(uuid);
+				if (repository.tombstone(uuid) > 0) {
+					return true;
+				}
 			}
 			Optional<VehicleSnapshot> existing = repository.find(uuid);
 			return existing.isEmpty() || existing.get().isDeleted();
@@ -259,30 +505,34 @@ public final class VehiclePersistence {
 		}
 		try {
 			boolean[] saved = { false };
-			repository.runInTransaction(() -> {
-				Optional<VehicleSnapshot> existing = repository.findLive(uuid);
-				if (existing.isEmpty()) {
-					return;
-				}
-				VehicleSnapshot row = existing.get();
-				JsonObject root = JsonParser.parseString(row.getPayloadJson()).getAsJsonObject();
-				String typeId = row.getTypeId();
-				Vehicle template = VehicleLoader.getByString(typeId);
-				if (template == null) {
-					return;
-				}
-				boolean changed = VehicleHealthDecay.applyToJson(root, template, rule);
-				if (!changed) {
-					saved[0] = true;
-					return;
-				}
-				VehicleSnapshot next = row.withPayload(
-						GSON.toJson(root),
-						row.getName(),
-						row.getOwner(),
-						System.currentTimeMillis());
-				saved[0] = repository.saveLive(next);
-			});
+			WriteTracker tracker = trackerFor(repository);
+			synchronized (tracker) {
+				repository.runInTransaction(() -> {
+					Optional<VehicleSnapshot> existing = repository.findLive(uuid);
+					if (existing.isEmpty()) {
+						return;
+					}
+					VehicleSnapshot row = existing.get();
+					JsonObject root = JsonParser.parseString(row.getPayloadJson()).getAsJsonObject();
+					String typeId = row.getTypeId();
+					Vehicle template = VehicleLoader.getByString(typeId);
+					if (template == null) {
+						return;
+					}
+					boolean changed = VehicleHealthDecay.applyToJson(root, template, rule);
+					if (!changed) {
+						saved[0] = true;
+						return;
+					}
+					VehicleSnapshot next = row.withPayload(
+							GSON.toJson(root),
+							row.getName(),
+							row.getOwner(),
+							System.currentTimeMillis());
+					tracker.recordLive(next.getUuid());
+					saved[0] = repository.saveLive(next);
+				});
+			}
 			return saved[0];
 		} catch (Exception ex) {
 			log("SQLite decay failed for " + uuid + ": " + ex.getMessage());

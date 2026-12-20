@@ -444,6 +444,7 @@ class RuntimeValuesCoverageTest {
       Cache.projectiles.add(projectile);
       Cache.removeProjectiles();
       verify(projectile).remove();
+      when(r.world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
       Location light = new Location(r.world, 0, 64, 0), stone = new Location(r.world, 1, 64, 0);
       r.block(0, 64, 0, Material.LIGHT);
       r.block(1, 64, 0, Material.STONE);

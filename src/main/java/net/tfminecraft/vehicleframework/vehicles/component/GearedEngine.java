@@ -313,9 +313,14 @@ public class GearedEngine extends VehicleComponent{
 			return;
 		}
 		v.animate(Animation.ENGINE_ACTIVE);
-		for(VectorBone bone : bones) {
-			for(ParticleData pd : particles) {
-				pd.spawnParticle(bone.getBaseLocation(), bone.getVector());
+		if (nearby != null && !nearby.isEmpty() && !bones.isEmpty() && !particles.isEmpty()) {
+			long tick = v != null ? v.getTicks() : 0L;
+			for(VectorBone bone : bones) {
+				Location baseLoc = bone.getBaseLocation();
+				org.bukkit.util.Vector dir = bone.getVector();
+				for(ParticleData pd : particles) {
+					pd.spawnAmbient(baseLoc, dir, nearby, tick);
+				}
 			}
 		}
 		if (v != null && v.getEntity() != null && !bones.isEmpty()) {

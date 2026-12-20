@@ -61,6 +61,7 @@ class VehicleHandlersCoverageTest {
     private final List<Runnable> later = new ArrayList<>(), timers = new ArrayList<>();
     private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
     private final World world = mock(World.class);
+    private MockedStatic<Bukkit> bukkit;
     private MockedStatic<ModelEngineAPI> modelApi;
     private MockedStatic<VFLogger> logger;
     private VehicleFramework previousPlugin;
@@ -71,7 +72,7 @@ class VehicleHandlersCoverageTest {
         VehicleFramework.plugin = mock(VehicleFramework.class); when(VehicleFramework.plugin.getName()).thenReturn("VehicleFramework");
         when(VehicleFramework.plugin.namespace()).thenReturn("vehicleframework");
         logger = keep(mockStatic(VFLogger.class)); keep(mockStatic(PersistenceLog.class));
-        var bukkit = keep(mockStatic(Bukkit.class)); bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+        bukkit = keep(mockStatic(Bukkit.class)); bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
         when(scheduler.runTaskLater(any(), any(Runnable.class), anyLong())).thenAnswer(c -> task(c.getArgument(1), later));
         when(scheduler.runTaskTimer(any(), any(Runnable.class), anyLong(), anyLong())).thenAnswer(c -> task(c.getArgument(1), timers));
         modelApi = keep(mockStatic(ModelEngineAPI.class, RETURNS_DEEP_STUBS));
@@ -388,10 +389,19 @@ class VehicleHandlersCoverageTest {
         assertSame(template.getHorn(), handler.getHorn()); assertEquals(1, handler.getLights().size());
         DirectionalLight light = handler.getLights().get(0); assertEquals("base.align", light.getVectorString());
         assertEquals(4, light.getPower()); assertEquals(2, light.getFalloff());
-        var lights = keep(mockConstruction(LightEffect.class)); handler.tick(List.of()); assertTrue(lights.constructed().isEmpty());
+        UUID worldId = UUID.randomUUID(); when(world.getUID()).thenReturn(worldId);
+        when(world.getMinHeight()).thenReturn(-64); when(world.getMaxHeight()).thenReturn(320);
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        Block b1 = mock(Block.class), b2 = mock(Block.class);
+        when(b1.getType()).thenReturn(Material.AIR); when(b2.getType()).thenReturn(Material.AIR);
+        when(world.getBlockAt(0, 64, 1)).thenReturn(b1); when(world.getBlockAt(0, 64, 2)).thenReturn(b2);
+        LightEffect.clearAll();
+        handler.tick(List.of()); assertEquals(0, LightEffect.activeBlockCount());
         Player pilot = mock(Player.class); handler.toggleLights(pilot); handler.toggleLights(pilot); handler.tick(List.of(pilot));
-        assertEquals(2, lights.constructed().size()); verify(lights.constructed().get(0)).createTemporaryLight(new Location(world, 0, 64, 1), 15);
-        verify(lights.constructed().get(1)).createTemporaryLight(new Location(world, 0, 64, 2), 15);
+        assertEquals(2, LightEffect.activeBlockCount());
+        assertEquals(1, LightEffect.refCount(new LightEffect.BlockKey(worldId, 0, 64, 1)));
+        assertEquals(1, LightEffect.refCount(new LightEffect.BlockKey(worldId, 0, 64, 2)));
+        light.clear(); assertEquals(0, LightEffect.activeBlockCount());
         light.updateModel(model(5)); assertEquals(5, light.getVector().getBaseLocation().getX());
         handler.honk(pilot, new Location(world, 0, 64, 0)); verify(world, never()).playSound(any(Location.class), anyString(), anyFloat(), anyFloat());
         Player other = mock(Player.class); handler.honk(other, new Location(world, 0, 64, 0)); handler.honk(other, new Location(world, 0, 64, 0));
@@ -444,8 +454,13 @@ class VehicleHandlersCoverageTest {
 
     @Test void seatHandlerRecoversStaleMountsAndRejectsRidersWhenTheModelLosesItsManager() {
         Seats f = new Seats(); Player rider = player("Rider"); Seat bench = f.handler.getSeat("bench"); f.handler.addPassenger(rider, bench);
+        when(rider.isValid()).thenReturn(true); when(rider.isOnline()).thenReturn(true); when(rider.getWorld()).thenReturn(world);
+        when(f.vehicle.getEntity().isValid()).thenReturn(true);
+        when(f.vehicle.getVehicleManager().getByUUID(f.vehicle.getUUID())).thenReturn(f.vehicle);
+        bukkit.when(() -> Bukkit.getEntity(rider.getUniqueId())).thenReturn(rider);
         f.controllers.clear(); f.handler.slowTick(); assertTrue(f.handler.isMounted(rider));
         f.controllers.clear(); f.accept = false; f.handler.slowTick(); assertFalse(f.handler.isPassenger(rider)); assertFalse(bench.isOccupied());
+        assertEquals(1, later.size()); later.removeFirst().run();
         verify(f.vehicle.getVehicleManager()).recoverRejectedMount(f.vehicle, rider, "bench", rider);
         f.accept = true; f.handler.addPassenger(rider, bench); ActiveModel replacement = model(5); when(replacement.getMountManager()).thenReturn(Optional.empty());
         f.handler.updateModel(replacement); f.handler.slowTick(); assertFalse(f.handler.hasPassengers());
@@ -466,8 +481,14 @@ class VehicleHandlersCoverageTest {
     @Test void externalSeatResetCleansOrphanedPassengersAndNonPlayerRecovery() {
         Seats f = new Seats(); Player rider = player("Rider"); f.handler.addPassenger(rider, f.handler.getSeat("bench"));
         f.handler.resetSeat(rider); f.handler.slowTick(); assertFalse(f.handler.isPassenger(rider)); verify(f.vehicle).removeBoard(rider);
-        Entity pig = mock(Entity.class); when(pig.getUniqueId()).thenReturn(UUID.randomUUID()); f.handler.addPassenger(pig, f.handler.getSeat("bench"));
+        Entity pig = mock(Entity.class); UUID pigId = UUID.randomUUID(); when(pig.getUniqueId()).thenReturn(pigId);
+        when(pig.isValid()).thenReturn(true); when(pig.getWorld()).thenReturn(world);
+        when(f.vehicle.getEntity().isValid()).thenReturn(true);
+        when(f.vehicle.getVehicleManager().getByUUID(f.vehicle.getUUID())).thenReturn(f.vehicle);
+        bukkit.when(() -> Bukkit.getEntity(pigId)).thenReturn(pig);
+        f.handler.addPassenger(pig, f.handler.getSeat("bench"));
         f.controllers.clear(); f.accept = false; f.handler.slowTick();
+        assertEquals(1, later.size()); later.removeFirst().run();
         verify(f.vehicle.getVehicleManager()).recoverRejectedMount(f.vehicle, pig, "bench", null);
     }
 

@@ -109,7 +109,23 @@ public class StateHandler {
 
 	private void swapByBlocks() {
 	    Entity e = vehicle.getEntity();
+	    if (e == null || e.getWorld() == null) {
+	    	return;
+	    }
+	    World world = e.getWorld();
 	    BoundingBox box = e.getBoundingBox();
+	    if (box == null
+	    		|| !Double.isFinite(box.getCenterX())
+	    		|| !Double.isFinite(box.getMinY())
+	    		|| !Double.isFinite(box.getCenterZ())) {
+	    	return;
+	    }
+	    int centerX = (int) Math.floor(box.getCenterX());
+	    int centerZ = (int) Math.floor(box.getCenterZ());
+	    if (!isRingLoaded(world, centerX, centerZ)) {
+	    	// Never synchronously load chunks from an occupied vehicle crossing into unloaded terrain.
+	    	return;
+	    }
 
 	    VehicleState floating = states.get(State.FLOATING);
 	    VehicleState flying = states.get(State.FLYING);
@@ -117,10 +133,9 @@ public class StateHandler {
 	    boolean flyingConfigured = flying != null && !flying.isDefault();
 	    // Each block read below only feeds the swap rule it is written for, so a vehicle without
 	    // that state, or one whose answer is already settled, skips it. The rules see the same values.
-	    boolean deepCentre = floatingConfigured && LocationChecker.hasDeepWaterAtCentre(e.getWorld().getBlockAt(
-			(int) Math.floor(box.getCenterX()), (int) Math.floor(box.getMinY()),
-			(int) Math.floor(box.getCenterZ())));
-	    List<Block> blocks = floatingConfigured && !deepCentre ? getBlocksBoundingBox(box, e.getWorld(), 0.0) : null;
+	    boolean deepCentre = floatingConfigured && LocationChecker.hasDeepWaterAtCentre(world.getBlockAt(
+			centerX, (int) Math.floor(box.getMinY()), centerZ));
+	    List<Block> blocks = floatingConfigured && !deepCentre ? getBlocksBoundingBox(box, world, 0.0) : null;
 	    boolean waterAtFeet = deepCentre || (blocks != null && isMostlyWater(blocks, 0.75));
 	    boolean shallowWadable = waterAtFeet && !deepCentre
 	    		&& LocationChecker.isMostlyShallowWadableWater(blocks, 0.75);
@@ -131,11 +146,26 @@ public class StateHandler {
 			swapState(State.FLOATING, "water");
 		} else if (VehicleStateRules.shouldSwapToFlying(
 				flyingConfigured,
-				flyingConfigured && allBlocksInAir(getBlocksBoundingBox(box, e.getWorld(), -0.3)))) {
+				flyingConfigured && allBlocksInAir(getBlocksBoundingBox(box, world, -0.3)))) {
 	        swapState(State.FLYING, "air");
 	    } else {
 	        swapState(State.GROUND, "ground");
 	    }
+	}
+
+	private static boolean isRingLoaded(World world, int centerX, int centerZ) {
+		int minCx = (centerX - 1) >> 4;
+		int maxCx = (centerX + 1) >> 4;
+		int minCz = (centerZ - 1) >> 4;
+		int maxCz = (centerZ + 1) >> 4;
+		for (int cx = minCx; cx <= maxCx; cx++) {
+			for (int cz = minCz; cz <= maxCz; cz++) {
+				if (!world.isChunkLoaded(cx, cz)) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	private boolean isMostlyWater(List<Block> blocks, double requiredFraction) {

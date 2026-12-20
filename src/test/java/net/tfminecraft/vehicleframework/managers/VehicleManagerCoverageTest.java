@@ -566,24 +566,25 @@ class VehicleManagerCoverageTest {
         assertDoesNotThrow(() -> timers.get(0).run()); assertDoesNotThrow(() -> timers.get(1).run());
         assertTrue(map("tow").isEmpty());
         VehiclePersistence persistence = persistence(); ActiveVehicle saved = vehicle("saved"); register(saved);
-        when(persistence.saveLiveBatch(anyCollection())).thenAnswer(call -> {
-            Map<ActiveVehicle, VehiclePersistResult> results = new LinkedHashMap<>();
-            for (ActiveVehicle each : call.<Collection<ActiveVehicle>>getArgument(0))
-                results.put(each, each == v ? VehiclePersistResult.failed("full") : VehiclePersistResult.saved());
-            return results;
+        when(persistence.checkpointAsync(anyCollection(), anyBoolean(), any())).thenAnswer(call -> {
+            java.util.function.BiConsumer<ActiveVehicle, VehiclePersistResult> onFail = call.getArgument(2);
+            for (ActiveVehicle each : call.<Collection<ActiveVehicle>>getArgument(0)) {
+                if (each == v && onFail != null) onFail.accept(each, VehiclePersistResult.failed("full"));
+            }
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
         });
-        timers.get(2).run(); verify(persistence).checkpointWal(false); verify(persistence).vacuumIntoBackup();
+        timers.get(2).run(); verify(persistence).checkpointAsync(anyCollection(), eq(true), any());
         verify(persistence, never()).saveLiveResult(any());
         String failed = "Failed to persist " + VehicleManager.describeVehicle(v) + " at " + VehicleManager.describeLocation(v) + " during checkpoint: full";
         logger.verify(() -> VFLogger.log(failed));
         logger.verify(() -> VFLogger.log(contains("'Cart saved'")), never());
         when(v.isDestroyed()).thenReturn(true); timers.get(2).run();
-        verify(persistence).saveLiveBatch(List.of(saved));
+        verify(persistence).checkpointAsync(eq(List.of(saved)), eq(false), any());
         // The backup copy runs on the first checkpoint and then every BACKUP_EVERY_CHECKPOINTS.
         for (int i = 2; i < VehicleManager.BACKUP_EVERY_CHECKPOINTS; i++) timers.get(2).run();
-        verify(persistence, times(1)).vacuumIntoBackup();
-        timers.get(2).run(); verify(persistence, times(2)).vacuumIntoBackup();
-        verify(persistence, times(VehicleManager.BACKUP_EVERY_CHECKPOINTS + 1)).checkpointWal(false);
+        verify(persistence, times(1)).checkpointAsync(anyCollection(), eq(true), any());
+        timers.get(2).run(); verify(persistence, times(2)).checkpointAsync(anyCollection(), eq(true), any());
+        verify(persistence, times(VehicleManager.BACKUP_EVERY_CHECKPOINTS + 1)).checkpointAsync(anyCollection(), anyBoolean(), any());
         manager.reload(); verify(manager.getSpawnManager()).reload();
     }
 
@@ -916,7 +917,7 @@ class VehicleManagerCoverageTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"unload-failed", "storage-closed", "missing-save", "unknown-type", "spawn-failed", "missing-seat", "missing-rider", "player", "server-denied", "animal", "rejected-animal"})
+    @ValueSource(strings = {"unload-failed", "storage-closed", "missing-save", "unknown-type", "spawn-failed", "missing-seat", "missing-rider", "mounted-elsewhere", "player", "rejected-player", "server-denied", "animal", "rejected-animal"})
     void rejectedMountReloadEitherRetriesTheSavedSeatOrReportsWhyItCannot(String outcome) {
         Player player = player("Ryan"); ActiveVehicle old = vehicle("v"), fresh = vehicle("v"); register(old);
         VehiclePersistence persistence = persistence();
@@ -934,15 +935,18 @@ class VehicleManagerCoverageTest {
         UUID riderId = UUID.randomUUID(); when(rider.getUniqueId()).thenReturn(riderId); when(rider.isValid()).thenReturn(true);
         bukkit.when(() -> Bukkit.getEntity(riderId)).thenReturn(outcome.equals("missing-rider") ? null : rider);
         UUID notifyId = player.getUniqueId(); bukkit.when(() -> Bukkit.getPlayer(notifyId)).thenReturn(player);
-        when(fresh.addPassenger(rider, seat)).thenReturn(outcome.equals("rejected-animal") ? MountResult.REJECTED : MountResult.MOUNTED);
+        when(fresh.addPassenger(rider, seat)).thenReturn(outcome.startsWith("rejected-") ? MountResult.REJECTED : MountResult.MOUNTED);
         if (outcome.equals("storage-closed")) storage.when(VehiclePersistence::current).thenReturn(persistence, (VehiclePersistence) null);
         if (outcome.equals("server-denied")) fresh.getOwnerData().setOwner("server");
+        if (outcome.equals("mounted-elsewhere")) manager.markActiveRider(player, vehicle("other"));
         manager.recoverRejectedMount(old, rider, "seat", player);
         assertEquals(1, scheduled.size()); scheduled.removeFirst().run();
-        if (outcome.equals("server-denied")) {
+        if (outcome.equals("mounted-elsewhere")) {
+            verify(old, never()).remove(any(VehicleRemoveReason.class));
+        } else if (outcome.equals("server-denied")) {
             verify(fresh, never()).addPassenger(any(), any());
             Said.times(1, player, "This is a server vehicle.");
-        } else if (Set.of("player", "animal", "rejected-animal").contains(outcome)) {
+        } else if (Set.of("player", "rejected-player", "animal", "rejected-animal").contains(outcome)) {
             verify(fresh).addPassenger(rider, seat);
             assertSame(fresh, manager.get(fresh.getEntity()));
         } else if (outcome.equals("unload-failed")) {
