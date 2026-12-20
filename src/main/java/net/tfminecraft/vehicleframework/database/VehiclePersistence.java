@@ -383,6 +383,21 @@ public final class VehiclePersistence {
 		}
 	}
 
+	/** Serialize with checkpoints. A failed deletion must not invalidate a pending save. */
+	public boolean deleteOwned(VehicleSnapshot row) {
+		try {
+			WriteTracker tracker = trackerFor(repository);
+			synchronized (tracker) {
+				if (!repository.deleteOwned(row)) return false;
+				tracker.recordTombstone(row.getUuid());
+				return true;
+			}
+		} catch (Exception ex) {
+			log("SQLite owner deletion failed for " + row.getUuid() + ": " + ex.getMessage());
+			return false;
+		}
+	}
+
 	public boolean tombstone(String uuid) {
 		try {
 			if (repository == null || uuid == null || uuid.isBlank()) {

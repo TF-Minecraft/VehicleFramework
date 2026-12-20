@@ -128,6 +128,31 @@ class AsyncVehiclePersistenceTest {
     }
 
     @Test
+    void deletionRequiresTheInspectedRowAndSurvivesReopening() throws Exception {
+        File file = tempDir.resolve("delete.db").toFile();
+        VehicleRepository repo = VehicleRepository.open(file);
+        try {
+            VehiclePersistence persistence = new VehiclePersistence(repo);
+            assertTrue(persistence.saveLive(snapshot("cart", "Before", 0)));
+            VehicleSnapshot before = persistence.findLive("cart").orElseThrow();
+            assertTrue(persistence.saveLive(snapshot("cart", "Changed", 1)));
+            assertFalse(persistence.deleteOwned(before));
+            var current = persistence.findLive("cart").orElseThrow();
+            assertTrue(persistence.deleteOwned(current));
+            assertFalse(persistence.deleteOwned(current));
+        } finally {
+            repo.close();
+        }
+        VehicleRepository reopened = VehicleRepository.open(file);
+        try {
+            assertTrue(reopened.findLive("cart").isEmpty());
+            assertTrue(reopened.find("cart").orElseThrow().isDeleted());
+        } finally {
+            reopened.close();
+        }
+    }
+
+    @Test
     void queuedAsyncSnapshotDoesNotOverwriteNewerSyncSaveOrResurrectTombstone() throws Exception {
         File dbFile = tempDir.resolve("vehicles-race.db").toFile();
         VehicleRepository repo = VehicleRepository.open(dbFile);

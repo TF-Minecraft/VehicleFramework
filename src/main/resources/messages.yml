@@ -233,6 +233,22 @@ ownership:
     unknown: "an unknown character"
 
 # /vf for everyone.
+deletion:
+  row: { type: list, text: "{vehicle} {delete}" }
+  hint: { type: tip, text: "Lost a vehicle? Use <accent>/vf findvehicles</accent> to locate it or permanently delete it from anywhere." }
+  delete: { type: info, text: "<error>[Delete]</error>" }
+  ask: { type: confirm, text: "Permanently delete {vehicle}? You will lose the vehicle, fuel and ammunition. No refund. You have 30 seconds. {confirm} {cancel}" }
+  expired: { type: error, text: "That request is no longer valid. Use <accent>/vf findvehicles</accent> again." }
+  unavailable: { type: error, text: "Could not verify this vehicle for deletion. Try <accent>/vf findvehicles</accent> again later." }
+  protected: { type: error, text: "You can only delete your own personal vehicles." }
+  occupied: { type: error, text: "Wait until all passengers and animals have left the vehicle." }
+  cargo: { type: error, text: "Empty the vehicle and close its storage before deleting it." }
+  linked: { type: error, text: "Disconnect the vehicle from its train or tow first." }
+  tape: { type: error, text: "Remove the train's throttle tape first." }
+  cleanup: { type: error, text: "The vehicle was deleted, but cleanup failed. Please contact staff." }
+  cancelled: { type: info, text: "Vehicle deletion cancelled." }
+  done: { type: success, text: "Permanently deleted {vehicle}." }
+
 command:
   not-in-vehicle: { type: error, sound: none, text: "You are not in a vehicle." }
   no-vehicles: { type: info, text: "You do not own any vehicles." }

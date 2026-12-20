@@ -1712,7 +1712,9 @@ public class VehicleManager implements Listener{
 			java.util.function.Predicate<String> liveOwnerMatch,
 			List<StoredVehicleMeta> stored) {
 		Map<String, OwnedVehicleSummary> byUuid = new LinkedHashMap<>();
+		Set<String> active = new java.util.HashSet<>();
 		for (ActiveVehicle vehicle : vehicles.values()) {
+			if (vehicle.getUUID() != null) active.add(vehicle.getUUID().toLowerCase(java.util.Locale.ROOT));
 			String liveOwner = vehicle.getOwnerData().getOwner();
 			if (!liveOwnerMatch.test(liveOwner)) {
 				continue;
@@ -1730,7 +1732,7 @@ public class VehicleManager implements Listener{
 		}
 		for (StoredVehicleMeta meta : stored) {
 			String key = meta.getUuid().toLowerCase();
-			if (byUuid.containsKey(key)) {
+			if (active.contains(key) || byUuid.containsKey(key)) {
 				continue;
 			}
 			byUuid.put(

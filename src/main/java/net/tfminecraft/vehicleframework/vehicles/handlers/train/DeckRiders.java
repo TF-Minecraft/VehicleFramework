@@ -63,6 +63,19 @@ public final class DeckRiders {
 		}
 	}
 
+	public static boolean occupied(ActiveVehicle vehicle) {
+		DeckBody body = vehicle.getTrainHandler().getDeckBody();
+		if (body == null) return false;
+		Deck.Frame frame = body.frame();
+		if (frame == null) return true;
+		Location centre = vehicle.getEntity().getLocation();
+		for (Player player : centre.getWorld().getNearbyPlayers(centre, REACH)) {
+			Location at = player.getLocation();
+			if (body.getDeck().carries(frame, at.getX(), at.getY(), at.getZ())) return true;
+		}
+		return false;
+	}
+
 	public static void tick(Collection<ActiveVehicle> vehicles) {
 		tick++;
 		Set<UUID> carried = new HashSet<>();

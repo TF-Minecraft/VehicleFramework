@@ -33,12 +33,16 @@ import net.tfminecraft.vehicleframework.weapons.ammunition.Ammunition;
 import net.tfminecraft.vehicleframework.util.Texts;
 
 public class CommandManager implements Listener, CommandExecutor{
+	private final VehicleDeletion deletion = new VehicleDeletion();
 	public String cmd1 = "vf";
 
 	@Override
 	public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
 		if(cmd.getName().equalsIgnoreCase(cmd1)) {
-			if (args.length == 0) return false;
+			if (args.length == 0) {
+				if (sender instanceof Player) Texts.send(sender, "deletion.hint");
+				return false;
+			}
 			if(args.length >= 1 && args[0].equalsIgnoreCase("track")) {
 				return TrackCommands.handle(sender, args);
 			}
@@ -75,6 +79,10 @@ public class CommandManager implements Listener, CommandExecutor{
 							: OwnershipActions.NEED_CHARACTER);
 					return true;
 				}
+				if (args.length > 1) {
+					deletion.handle(p, owner.get(), args, VehicleFramework.getVehicleManager());
+					return true;
+				}
 				List<OwnedVehicleSummary> owned =
 						VehicleFramework.getVehicleManager().listOwnedVehicles(owner.get());
 				if(owned.isEmpty()) {
@@ -83,7 +91,7 @@ public class CommandManager implements Listener, CommandExecutor{
 				}
 				Texts.send(p, "command.vehicles");
 				for(OwnedVehicleSummary vehicle : owned) {
-					sendVehicle(p, vehicle);
+					deletion.show(p, vehicle);
 				}
 				return true;
 			}

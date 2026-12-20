@@ -93,7 +93,9 @@ public class OwnershipManager implements Listener {
 			return false;
 		}
 		String owner = actor.value().ownerValue();
-		return write(actor.value(), v, OwnershipReason.CLAIM, actor.value().ref(), null, owned(owner)) == Result.OK;
+		boolean claimed = write(actor.value(), v, OwnershipReason.CLAIM, actor.value().ref(), null, owned(owner)) == Result.OK;
+		if (claimed) Texts.send(p, "deletion.hint");
+		return claimed;
 	}
 
 	/**

@@ -395,6 +395,16 @@ public final class VehicleRepository {
 		return updated;
 	}
 
+	/** Compare against the exact row inspected by the player deletion checks. */
+	boolean deleteOwned(VehicleSnapshot row) {
+		int updated = database.executeUpdate(TOMBSTONE_LIVE + " AND owner = ? AND revision = ? AND payload_json = ?",
+				System.currentTimeMillis(), row.getUuid(), row.getOwner(), row.getRevision(), row.getPayloadJson());
+		if (updated != 1) return false;
+		occupiedChunks.remove(row.getUuid());
+		trackedCars.remove(row.getUuid());
+		return true;
+	}
+
 	public int tombstone(String uuid) {
 		if (uuid == null || uuid.isBlank()) {
 			return 0;

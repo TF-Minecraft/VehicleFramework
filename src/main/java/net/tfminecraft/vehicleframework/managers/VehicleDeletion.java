@@ -1,0 +1,169 @@
+package net.tfminecraft.vehicleframework.managers;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.tfminecraft.vehicleframework.VFLogger;
+import net.tfminecraft.vehicleframework.api.VehicleOwners;
+import net.tfminecraft.vehicleframework.api.VehicleOwnershipAuthority;
+import net.tfminecraft.vehicleframework.data.OwnedVehicleSummary;
+import net.tfminecraft.vehicleframework.database.ActiveVehicleSnapshotFactory;
+import net.tfminecraft.vehicleframework.database.VehiclePersistence;
+import net.tfminecraft.vehicleframework.database.VehicleRepository;
+import net.tfminecraft.vehicleframework.database.VehicleSnapshot;
+import net.tfminecraft.vehicleframework.enums.VehicleRemoveReason;
+import net.tfminecraft.vehicleframework.ownership.OwnershipActions;
+import net.tfminecraft.vehicleframework.util.Texts;
+import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
+import net.tfminecraft.vehicleframework.vehicles.handlers.train.DeckRiders;
+
+/** Synchronous player commands. A list click only opens a prompt, never authorizes removal. */
+final class VehicleDeletion {
+    private static final String COMMAND = "/vf findvehicles ";
+    private record Request(String owner, String uuid, String token, long started) {}
+    private final Map<Player, Request> pending = new WeakHashMap<>();
+    private final LongSupplier clock;
+
+    VehicleDeletion() {
+        this(System::nanoTime);
+    }
+
+    VehicleDeletion(LongSupplier clock) {
+        this.clock = clock;
+    }
+
+    void show(Player player, OwnedVehicleSummary vehicle) {
+        var loc = vehicle.getLocation().orElse(null);
+        Component name = Texts.name(vehicle.getName());
+        Component row = loc == null || loc.getWorld() == null
+                ? Texts.part("command.vehicle-stored", "vehicle", name)
+                : location(name, loc.getWorld().getName(), loc.getX(), loc.getY(), loc.getZ());
+        Component button = Texts.part("deletion.delete")
+                .clickEvent(ClickEvent.runCommand(COMMAND + "delete " + vehicle.getUuid()));
+        Texts.send(player, "deletion.row", "vehicle", row, "delete", button);
+    }
+
+    private static Component location(Component name, String world, double x, double y, double z) {
+        return Texts.part("command.vehicle", "vehicle", name, "world", world,
+                "x", String.format("%.0f", x), "y", String.format("%.0f", y), "z", String.format("%.0f", z));
+    }
+
+    void handle(Player player, String owner, String[] args, VehicleManager manager) {
+        Request request = pending.remove(player);
+        if (args.length != 3) {
+            Texts.send(player, "deletion.expired");
+            return;
+        }
+        boolean confirm = args[1].equals("confirm");
+        String uuid = args[2];
+        if (!args[1].equals("delete")) {
+            if (request == null || !request.owner.equals(owner) || !request.token.equals(args[2])
+                    || clock.getAsLong() - request.started >= TimeUnit.SECONDS.toNanos(30)) {
+                Texts.send(player, "deletion.expired");
+                return;
+            }
+            if (!confirm) {
+                Texts.send(player, "deletion.cancelled");
+                return;
+            }
+            uuid = request.uuid;
+        }
+        String result;
+        try {
+            result = process(player, owner, uuid, manager, confirm);
+        } catch (RuntimeException ex) {
+            VFLogger.log("Owner deletion check failed for " + uuid + ": " + ex);
+            result = "unavailable";
+        }
+        if (result != null) Texts.send(player, "deletion." + result);
+    }
+
+    private String process(Player player, String owner, String uuid, VehicleManager manager, boolean confirm) {
+        if (!VehicleOwners.isPersonalOwner(owner)) return "protected";
+        VehiclePersistence persistence = VehiclePersistence.current();
+        if (persistence == null) return "unavailable";
+        ActiveVehicle live = manager.getByUUID(uuid);
+        if (live != null) {
+            if (!owner.equalsIgnoreCase(live.getOwnerData().getOwner())) return "protected";
+            String blocked = liveBlock(live);
+            if (blocked != null) return blocked;
+            uuid = live.getUUID();
+        }
+        VehicleSnapshot row = persistence.findLive(uuid).orElse(null);
+        if (row == null) return "unavailable";
+        if (!uuid.equals(row.getUuid()) || !owner.equalsIgnoreCase(row.getOwner())) return "protected";
+        VehicleOwnershipAuthority authority = null;
+        if (Bukkit.getPluginManager().getPlugin(OwnershipActions.AUTHORITY_PLUGIN) != null) {
+            authority = Bukkit.getServicesManager().load(VehicleOwnershipAuthority.class);
+            if (authority == null || !authority.ready()) return "unavailable";
+            if (!authority.mayDelete(uuid, owner, player.getUniqueId())) return "protected";
+        }
+        VehicleSnapshot state = live == null ? row : ActiveVehicleSnapshotFactory.fromLive(live).orElse(null);
+        if (state == null || !row.getTypeId().equals(state.getTypeId())) return "unavailable";
+        String blocked = payloadBlock(state);
+        if (blocked != null) return blocked;
+        Component name = Texts.name(state.getName());
+        if (!confirm) {
+            String token = UUID.randomUUID().toString();
+            pending.put(player, new Request(owner, uuid, token, clock.getAsLong()));
+            Texts.send(player, "deletion.ask",
+                    "vehicle", location(name, state.getWorld(), state.getX(), state.getY(), state.getZ()),
+                    "confirm", Texts.chatButton("confirm", COMMAND + "confirm " + token),
+                    "cancel", Texts.chatButton("cancel", COMMAND + "cancel " + token));
+            return null;
+        }
+        if (!persistence.deleteOwned(row)) return "unavailable";
+        VFLogger.info("Owner deletion player=" + player.getUniqueId() + " owner=" + owner + " vehicle=" + uuid
+                + " type=" + state.getTypeId() + " at " + state.getWorld() + " "
+                + state.getX() + "," + state.getY() + "," + state.getZ());
+        try {
+            if (live != null) live.remove(VehicleRemoveReason.PLAYER_DESTROY);
+            else if (authority != null) authority.storedDeleted(uuid);
+        } catch (RuntimeException ex) {
+            VFLogger.severe("Deletion committed but cleanup failed for " + uuid + ": " + ex);
+            return "cleanup";
+        } finally {
+            manager.getSpawnManager().dequeue(uuid);
+        }
+        Texts.send(player, "deletion.done", "vehicle", name);
+        return null;
+    }
+
+    static String liveBlock(ActiveVehicle live) {
+        if (live.isDestroyed()) return "unavailable";
+        if (live.getSeatHandler().hasPassengers() || live.getSeatHandler().getSeats().stream().anyMatch(s -> s.isOccupied())
+                || (live.isTrain() && DeckRiders.occupied(live))) return "occupied";
+        if (live.hasParent() || (live.hasTowHandler() && live.getTowHandler().isOccupied())) return "linked";
+        if (live.hasContainers() && live.getContainerHandler().getContainers().values().stream()
+                .anyMatch(c -> c.hasViewers())) return "cargo";
+        return null;
+    }
+
+    // Inspect raw entries. The normal spawn decoder may skip malformed passengers and unreadable items.
+    static String payloadBlock(VehicleSnapshot state) {
+        if (state.getSchemaVersion() > VehicleRepository.SCHEMA_VERSION) return "unavailable";
+        JsonObject data = JsonParser.parseString(state.getPayloadJson()).getAsJsonObject();
+        if (!state.getOwner().equalsIgnoreCase(data.get("owner").getAsString())
+                || !state.getTypeId().equals(data.get("id").getAsString())) return "unavailable";
+        if (!data.getAsJsonObject("passengers").isEmpty()) return "occupied";
+        if (data.has("parent") || data.has("child")) return "linked";
+        if (data.has("throttleTape")) return "tape";
+        if (data.has("containers")) {
+            for (var entry : data.getAsJsonObject("containers").entrySet()) {
+                if (!entry.getValue().getAsJsonObject().getAsJsonArray("items").isEmpty()) return "cargo";
+            }
+        }
+        return null;
+    }
+}
