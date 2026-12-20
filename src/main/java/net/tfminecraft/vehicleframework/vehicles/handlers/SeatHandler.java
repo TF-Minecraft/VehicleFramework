@@ -260,7 +260,8 @@ public class SeatHandler {
 	/**
 	 * Attempts one bounded delayed remount (2 ticks later) with identity, occupancy, and generation
 	 * checks before escalating to a full SQLite vehicle unload/reload. Returns {@code true} if a
-	 * delayed retry was scheduled.
+	 * delayed retry was scheduled or is already pending for this rider (so duplicate interactions
+	 * during the 2-tick window do not bypass deduplication and trigger an immediate reload).
 	 */
 	public boolean scheduleDelayedMountRetry(Entity rider, String seatBone, Player notify, Runnable escalate) {
 		if (v == null || v.isDestroyed() || manager == null || rider == null || seatBone == null
@@ -269,7 +270,7 @@ public class SeatHandler {
 		}
 		java.util.UUID riderId = rider.getUniqueId();
 		if (!pendingMountRetries.add(riderId)) {
-			return false;
+			return true;
 		}
 		int expectedGeneration = mountGeneration;
 		String vehicleUuid = v.getUUID();
@@ -296,7 +297,10 @@ public class SeatHandler {
 			if (v.getEntity() == null || !v.getEntity().isValid() || rider.getWorld() != v.getEntity().getWorld()) {
 				return;
 			}
-			if (getSeat(rider) != null || isPassenger(rider)) {
+			if (getSeat(rider) != null || isPassenger(rider) || mountController(rider) != null) {
+				return;
+			}
+			if (v.getVehicleManager() != null && v.getVehicleManager().isMountedElsewhere(rider, v)) {
 				return;
 			}
 			Seat seat = getSeat(seatBone);

@@ -153,6 +153,59 @@ class AsyncVehiclePersistenceTest {
         }
     }
 
+    @Test
+    void transactionFallbackAtomicallyPreventsInterleavedNewerSaveAndTombstoneResurrection() throws Exception {
+        File dbFile = tempDir.resolve("vehicles-fallback-race.db").toFile();
+        VehicleRepository realRepo = VehicleRepository.open(dbFile);
+        try {
+            VehicleRepository spyRepo = spy(realRepo);
+            java.util.concurrent.CountDownLatch txFailed = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch syncDone = new java.util.concurrent.CountDownLatch(1);
+
+            // Force transaction failure, then pause BEFORE per-item fallback acquires tracker lock,
+            // allowing main thread to run a newer save + tombstone concurrently.
+            doAnswer(inv -> {
+                txFailed.countDown();
+                assertTrue(syncDone.await(5, TimeUnit.SECONDS));
+                throw new RuntimeException("simulated tx failure");
+            }).when(spyRepo).runInTransaction(any());
+
+            VehiclePersistence persistence = new VehiclePersistence(spyRepo);
+            assertTrue(persistence.saveLive(snapshot("veh-fb-1", "Initial 1", 1.0)));
+            assertTrue(persistence.saveLive(snapshot("veh-fb-2", "Initial 2", 2.0)));
+
+            // Note: runInTransaction holds tracker lock, so we simulate the race by failing tx immediately
+            // and blocking on the first item's saveLive while the second item gets superseded/tombstoned!
+            doThrow(new RuntimeException("simulated tx failure")).when(spyRepo).runInTransaction(any());
+            java.util.concurrent.CountDownLatch inFirstFallback = new java.util.concurrent.CountDownLatch(1);
+            doAnswer(inv -> {
+                VehicleSnapshot snap = inv.getArgument(0);
+                if ("veh-fb-0".equals(snap.getUuid())) {
+                    inFirstFallback.countDown();
+                }
+                return realRepo.saveLive(snap);
+            }).when(spyRepo).saveLive(any());
+
+            var future = persistence.submitSnapshotsAsync(List.of(
+                    snapshot("veh-fb-0", "Barrier", 0.0),
+                    snapshot("veh-fb-1", "Stale Fallback", 5.0),
+                    snapshot("veh-fb-2", "Resurrect Fallback", 6.0)), null);
+
+            assertTrue(inFirstFallback.await(5, TimeUnit.SECONDS));
+            // Concurrently supersede veh-fb-1 and tombstone veh-fb-2 while fallback is running.
+            assertTrue(persistence.saveLive(snapshot("veh-fb-1", "Newer Sync", 50.0)));
+            assertTrue(persistence.tombstone("veh-fb-2"));
+
+            future.get(10, TimeUnit.SECONDS);
+            VehiclePersistence.flushAsync();
+
+            assertEquals("Newer Sync", realRepo.findLive("veh-fb-1").orElseThrow().getName());
+            assertTrue(realRepo.findLive("veh-fb-2").isEmpty(), "Fallback must never resurrect tombstoned vehicle");
+        } finally {
+            realRepo.close();
+        }
+    }
+
     private static VehicleSnapshot snapshot(String uuid, String name, double x) {
         return new VehicleSnapshot(
                 uuid,

@@ -163,10 +163,12 @@ public final class VehiclePersistence {
 			}
 			VehicleSnapshot snapshot = attempt.snapshot().get();
 			WriteTracker tracker = trackerFor(repository);
-			if (tracker != null) {
+			boolean written;
+			synchronized (tracker) {
 				tracker.recordLive(snapshot.getUuid());
+				written = repository.saveLive(snapshot);
 			}
-			if (repository.saveLive(snapshot)) {
+			if (written) {
 				return VehiclePersistResult.saved();
 			}
 			return resolveFailedLiveSave(uuidOf(vehicle), "SQL wrote 0 rows");
@@ -269,15 +271,17 @@ public final class VehiclePersistence {
 	private static void writeBatchWithGuards(
 			VehicleRepository repo, WriteTracker tracker, List<QueuedSnapshot> queued) {
 		try {
-			repo.runInTransaction(() -> {
-				for (QueuedSnapshot item : queued) {
-					String uuid = item.snapshot().getUuid();
-					if (tracker != null && !tracker.isCurrentAndLive(uuid, item.seq())) {
-						continue;
+			synchronized (tracker) {
+				repo.runInTransaction(() -> {
+					for (QueuedSnapshot item : queued) {
+						String uuid = item.snapshot().getUuid();
+						if (!tracker.isCurrentAndLive(uuid, item.seq())) {
+							continue;
+						}
+						repo.saveLive(item.snapshot());
 					}
-					repo.saveLive(item.snapshot());
-				}
-			});
+				});
+			}
 			return;
 		} catch (RuntimeException ex) {
 			String message = ex.getMessage();
@@ -286,11 +290,13 @@ public final class VehiclePersistence {
 		}
 		for (QueuedSnapshot item : queued) {
 			String uuid = item.snapshot().getUuid();
-			if (tracker != null && !tracker.isCurrentAndLive(uuid, item.seq())) {
-				continue;
-			}
 			try {
-				repo.saveLive(item.snapshot());
+				synchronized (tracker) {
+					if (!tracker.isCurrentAndLive(uuid, item.seq())) {
+						continue;
+					}
+					repo.saveLive(item.snapshot());
+				}
 			} catch (Exception ex) {
 				log("SQLite async save failed for " + uuid + ": " + ex.getMessage());
 			}
@@ -347,16 +353,14 @@ public final class VehiclePersistence {
 
 	public boolean saveLive(VehicleSnapshot snapshot) {
 		try {
-			if (repository == null) {
+			if (repository == null || snapshot == null) {
 				return false;
 			}
-			if (snapshot != null) {
-				WriteTracker tracker = trackerFor(repository);
-				if (tracker != null) {
-					tracker.recordLive(snapshot.getUuid());
-				}
+			WriteTracker tracker = trackerFor(repository);
+			synchronized (tracker) {
+				tracker.recordLive(snapshot.getUuid());
+				return repository.saveLive(snapshot);
 			}
-			return repository.saveLive(snapshot);
 		} catch (Exception ex) {
 			log("SQLite save failed: " + ex.getMessage());
 			return false;
@@ -382,11 +386,11 @@ public final class VehiclePersistence {
 				return false;
 			}
 			WriteTracker tracker = trackerFor(repository);
-			if (tracker != null) {
+			synchronized (tracker) {
 				tracker.recordTombstone(uuid);
-			}
-			if (repository.tombstone(uuid) > 0) {
-				return true;
+				if (repository.tombstone(uuid) > 0) {
+					return true;
+				}
 			}
 			Optional<VehicleSnapshot> existing = repository.find(uuid);
 			return existing.isEmpty() || existing.get().isDeleted();
@@ -498,34 +502,34 @@ public final class VehiclePersistence {
 		}
 		try {
 			boolean[] saved = { false };
-			repository.runInTransaction(() -> {
-				Optional<VehicleSnapshot> existing = repository.findLive(uuid);
-				if (existing.isEmpty()) {
-					return;
-				}
-				VehicleSnapshot row = existing.get();
-				JsonObject root = JsonParser.parseString(row.getPayloadJson()).getAsJsonObject();
-				String typeId = row.getTypeId();
-				Vehicle template = VehicleLoader.getByString(typeId);
-				if (template == null) {
-					return;
-				}
-				boolean changed = VehicleHealthDecay.applyToJson(root, template, rule);
-				if (!changed) {
-					saved[0] = true;
-					return;
-				}
-				VehicleSnapshot next = row.withPayload(
-						GSON.toJson(root),
-						row.getName(),
-						row.getOwner(),
-						System.currentTimeMillis());
-				WriteTracker tracker = trackerFor(repository);
-				if (tracker != null) {
+			WriteTracker tracker = trackerFor(repository);
+			synchronized (tracker) {
+				repository.runInTransaction(() -> {
+					Optional<VehicleSnapshot> existing = repository.findLive(uuid);
+					if (existing.isEmpty()) {
+						return;
+					}
+					VehicleSnapshot row = existing.get();
+					JsonObject root = JsonParser.parseString(row.getPayloadJson()).getAsJsonObject();
+					String typeId = row.getTypeId();
+					Vehicle template = VehicleLoader.getByString(typeId);
+					if (template == null) {
+						return;
+					}
+					boolean changed = VehicleHealthDecay.applyToJson(root, template, rule);
+					if (!changed) {
+						saved[0] = true;
+						return;
+					}
+					VehicleSnapshot next = row.withPayload(
+							GSON.toJson(root),
+							row.getName(),
+							row.getOwner(),
+							System.currentTimeMillis());
 					tracker.recordLive(next.getUuid());
-				}
-				saved[0] = repository.saveLive(next);
-			});
+					saved[0] = repository.saveLive(next);
+				});
+			}
 			return saved[0];
 		} catch (Exception ex) {
 			log("SQLite decay failed for " + uuid + ": " + ex.getMessage());

@@ -39,6 +39,7 @@ class IncrementalHeadlightTest {
         final Block mock = mock(Block.class);
         final Levelled levelled = mock(Levelled.class);
         Material type = Material.AIR;
+        int level = 0;
         int writes;
 
         FakeBlock(int x, int y, int z) {
@@ -47,6 +48,8 @@ class IncrementalHeadlightTest {
             when(mock.getZ()).thenReturn(z);
             when(mock.getType()).thenAnswer(c -> type);
             when(mock.getBlockData()).thenReturn(levelled);
+            when(levelled.getLevel()).thenAnswer(c -> level);
+            doAnswer(c -> { level = c.getArgument(0); return null; }).when(levelled).setLevel(anyInt());
             doAnswer(c -> {
                 type = c.getArgument(0);
                 writes++;
@@ -59,8 +62,9 @@ class IncrementalHeadlightTest {
             }).when(mock).setType(any(Material.class), anyBoolean());
             doAnswer(c -> {
                 BlockData d = c.getArgument(0);
-                if (d instanceof Levelled) {
+                if (d instanceof Levelled l) {
                     type = Material.LIGHT;
+                    level = l.getLevel();
                 }
                 writes++;
                 return null;
@@ -159,9 +163,14 @@ class IncrementalHeadlightTest {
         assertEquals(0, LightEffect.activeBlockCount());
 
         // Prepared BlockData path via Bukkit.createBlockData + onWorldUnload + clearAll.
-        Levelled prepared = mock(Levelled.class);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
-            bukkit.when(() -> Bukkit.createBlockData(Material.LIGHT)).thenReturn(prepared);
+            bukkit.when(() -> Bukkit.createBlockData(Material.LIGHT)).thenAnswer(c -> {
+                Levelled prepared = mock(Levelled.class);
+                int[] lvl = {0};
+                when(prepared.getLevel()).thenAnswer(x -> lvl[0]);
+                doAnswer(x -> { lvl[0] = x.getArgument(0); return null; }).when(prepared).setLevel(anyInt());
+                return prepared;
+            });
             LightEffect.BlockKey k1 = new LightEffect.BlockKey(worldId, 2, 64, 2);
             LightEffect.BlockKey k2 = new LightEffect.BlockKey(worldId, 20, 64, 20);
             LightEffect.syncOwner(beam, world, Map.of(k1, 15, k2, 15));
@@ -192,11 +201,25 @@ class IncrementalHeadlightTest {
         LightEffect.syncOwner(beam, world, null);
         assertEquals(0, LightEffect.activeBlockCount());
 
-        // External block replacement is never overwritten on release.
+        // External block replacement (stone, different-level LIGHT, or waterlogged LIGHT) is never overwritten.
         LightEffect.syncOwner(beam, world, Map.of(k3, 15));
         fakeBlock(3, 64, 3).type = Material.STONE;
         LightEffect.releaseOwner(beam);
         assertEquals(Material.STONE, fakeBlock(3, 64, 3).type);
+
+        LightEffect.BlockKey k4 = new LightEffect.BlockKey(worldId, 7, 64, 7);
+        LightEffect.syncOwner(beam, world, Map.of(k4, 15));
+        fakeBlock(7, 64, 7).level = 7; // externally replaced with a different light level
+        LightEffect.releaseOwner(beam);
+        assertEquals(Material.LIGHT, fakeBlock(7, 64, 7).type);
+
+        LightEffect.BlockKey k5 = new LightEffect.BlockKey(worldId, 8, 64, 8);
+        LightEffect.syncOwner(beam, world, Map.of(k5, 15));
+        org.bukkit.block.data.type.Light waterloggedLight = mock(org.bukkit.block.data.type.Light.class);
+        when(waterloggedLight.isWaterlogged()).thenReturn(true);
+        when(fakeBlock(8, 64, 8).mock.getBlockData()).thenReturn(waterloggedLight);
+        LightEffect.releaseOwner(beam);
+        assertEquals(Material.LIGHT, fakeBlock(8, 64, 8).type);
 
         // Unloaded chunk never calls getBlockAt; releasing a light in an unloaded chunk skips world write.
         LightEffect.BlockKey unloadRel = new LightEffect.BlockKey(worldId, 6, 64, 6);

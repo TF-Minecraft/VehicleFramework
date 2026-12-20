@@ -917,7 +917,7 @@ class VehicleManagerCoverageTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"unload-failed", "storage-closed", "missing-save", "unknown-type", "spawn-failed", "missing-seat", "missing-rider", "player", "server-denied", "animal", "rejected-animal"})
+    @ValueSource(strings = {"unload-failed", "storage-closed", "missing-save", "unknown-type", "spawn-failed", "missing-seat", "missing-rider", "player", "rejected-player", "server-denied", "animal", "rejected-animal"})
     void rejectedMountReloadEitherRetriesTheSavedSeatOrReportsWhyItCannot(String outcome) {
         Player player = player("Ryan"); ActiveVehicle old = vehicle("v"), fresh = vehicle("v"); register(old);
         VehiclePersistence persistence = persistence();
@@ -935,7 +935,7 @@ class VehicleManagerCoverageTest {
         UUID riderId = UUID.randomUUID(); when(rider.getUniqueId()).thenReturn(riderId); when(rider.isValid()).thenReturn(true);
         bukkit.when(() -> Bukkit.getEntity(riderId)).thenReturn(outcome.equals("missing-rider") ? null : rider);
         UUID notifyId = player.getUniqueId(); bukkit.when(() -> Bukkit.getPlayer(notifyId)).thenReturn(player);
-        when(fresh.addPassenger(rider, seat)).thenReturn(outcome.equals("rejected-animal") ? MountResult.REJECTED : MountResult.MOUNTED);
+        when(fresh.addPassenger(rider, seat)).thenReturn(outcome.startsWith("rejected-") ? MountResult.REJECTED : MountResult.MOUNTED);
         if (outcome.equals("storage-closed")) storage.when(VehiclePersistence::current).thenReturn(persistence, (VehiclePersistence) null);
         if (outcome.equals("server-denied")) fresh.getOwnerData().setOwner("server");
         manager.recoverRejectedMount(old, rider, "seat", player);
@@ -943,7 +943,7 @@ class VehicleManagerCoverageTest {
         if (outcome.equals("server-denied")) {
             verify(fresh, never()).addPassenger(any(), any());
             Said.times(1, player, "This is a server vehicle.");
-        } else if (Set.of("player", "animal", "rejected-animal").contains(outcome)) {
+        } else if (Set.of("player", "rejected-player", "animal", "rejected-animal").contains(outcome)) {
             verify(fresh).addPassenger(rider, seat);
             assertSame(fresh, manager.get(fresh.getEntity()));
         } else if (outcome.equals("unload-failed")) {

@@ -447,6 +447,24 @@ public class VehicleManager implements Listener{
 		return false;
 	}
 	
+	public boolean isMountedElsewhere(Entity rider, ActiveVehicle current) {
+		if (rider == null) {
+			return false;
+		}
+		if (rider instanceof Player player) {
+			ActiveVehicle active = activeVehicle.get(player);
+			if (active != null && active != current) {
+				return true;
+			}
+		}
+		for (ActiveVehicle other : vehicles.values()) {
+			if (other != current && other.isPassenger(rider, true)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public Collection<Player> getActiveRiders() {
 		if (activeVehicle.isEmpty()) {
 			return List.of();
@@ -1108,6 +1126,10 @@ public class VehicleManager implements Listener{
 	}
 
 	private boolean takeSeat(Player p, ActiveVehicle v, Seat seat) {
+		return takeSeat(p, v, seat, true);
+	}
+
+	private boolean takeSeat(Player p, ActiveVehicle v, Seat seat, boolean allowRecovery) {
 		if (p == null || v == null || seat == null) {
 			return false;
 		}
@@ -1115,6 +1137,10 @@ public class VehicleManager implements Listener{
 		if (result != MountResult.MOUNTED) {
 			if (result == MountResult.REJECTED) {
 				p.closeInventory();
+				if (!allowRecovery) {
+					Texts.send(p, "seat.mount-failed");
+					return false;
+				}
 				SeatHandler handler = v.getSeatHandler();
 				if (handler == null || !handler.scheduleDelayedMountRetry(
 						p, seat.getBone(), p, () -> recoverRejectedMount(v, p, seat.getBone(), p))) {
@@ -1193,14 +1219,15 @@ public class VehicleManager implements Listener{
 		Entity rider = riderId == null ? null : Bukkit.getEntity(riderId);
 		if (rider instanceof Player player && player.isOnline()) {
 			if (!ServerVehicles.check(player, fresh)) return;
-			takeSeat(player, fresh, seat);
+			// Post-reload mount retry must not schedule another delayed retry or reload cycle.
+			takeSeat(player, fresh, seat, false);
 			return;
 		}
 		if (rider == null || !rider.isValid() || rider.isDead()) {
 			return;
 		}
-		if (fresh.addPassenger(rider, seat) == MountResult.REJECTED) {
-			recoverRejectedMount(fresh, rider, seatBone, notify);
+		if (fresh.addPassenger(rider, seat) == MountResult.REJECTED && notify != null) {
+			Texts.send(notify, "seat.mount-failed");
 		}
 	}
 

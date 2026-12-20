@@ -130,7 +130,7 @@ public class LightEffect {
 				LightEntry light = mapEntry.getValue();
 				it.remove();
 				detachOwners(light);
-				clearBlockIfManagedLight(world, key);
+				clearBlockIfManagedLight(world, key, light.appliedLevel);
 			}
 		}
 	}
@@ -151,7 +151,7 @@ public class LightEffect {
 			LightEntry light = mapEntry.getValue();
 			it.remove();
 			detachOwners(light);
-			clearBlockIfManagedLight(world, key);
+			clearBlockIfManagedLight(world, key, light.appliedLevel);
 		}
 	}
 
@@ -161,7 +161,7 @@ public class LightEffect {
 			return;
 		}
 		for (LightEntry entry : ACTIVE_LIGHTS.values()) {
-			clearBlockIfManagedLight(entry.world, entry.key);
+			clearBlockIfManagedLight(entry.world, entry.key, entry.appliedLevel);
 		}
 		ACTIVE_LIGHTS.clear();
 		OWNER_KEYS.clear();
@@ -196,7 +196,7 @@ public class LightEffect {
 			}
 			if (nextMax != existing.appliedLevel) {
 				Block b = world.getBlockAt(key.x(), key.y(), key.z());
-				if (b.getType() == Material.LIGHT) {
+				if (isManagedLight(b, existing.appliedLevel)) {
 					applyLightBlockData(b, nextMax);
 					existing.appliedLevel = nextMax;
 				}
@@ -221,7 +221,7 @@ public class LightEffect {
 		entry.ownerLevels.remove(owner);
 		if (entry.ownerLevels.isEmpty()) {
 			ACTIVE_LIGHTS.remove(key);
-			clearBlockIfManagedLight(entry.world, key);
+			clearBlockIfManagedLight(entry.world, key, entry.appliedLevel);
 			return;
 		}
 		int nextMax = entry.maxLevel();
@@ -229,7 +229,7 @@ public class LightEffect {
 			World world = entry.world;
 			if (world != null && world.isChunkLoaded(key.chunkX(), key.chunkZ())) {
 				Block b = world.getBlockAt(key.x(), key.y(), key.z());
-				if (b.getType() == Material.LIGHT) {
+				if (isManagedLight(b, entry.appliedLevel)) {
 					applyLightBlockData(b, nextMax);
 					entry.appliedLevel = nextMax;
 				}
@@ -250,30 +250,43 @@ public class LightEffect {
 		light.ownerLevels.clear();
 	}
 
-	private static void clearBlockIfManagedLight(World world, BlockKey key) {
+	private static void clearBlockIfManagedLight(World world, BlockKey key, int expectedLevel) {
 		if (world == null || !world.isChunkLoaded(key.chunkX(), key.chunkZ())) {
 			return;
 		}
 		Block b = world.getBlockAt(key.x(), key.y(), key.z());
-		// Guard against external block replacement: only clear if still a LIGHT block.
-		if (b.getType() == Material.LIGHT) {
+		// Guard against external block replacement (including waterlogged or different-level LIGHT).
+		if (isManagedLight(b, expectedLevel)) {
 			b.setType(Material.AIR, false);
 		}
 	}
 
-	private static boolean applyLightBlockData(Block b, int level) {
+	private static boolean isManagedLight(Block b, int expectedLevel) {
+		if (b.getType() != Material.LIGHT) {
+			return false;
+		}
+		BlockData data = b.getBlockData();
+		if (data instanceof org.bukkit.block.data.Waterlogged waterlogged && waterlogged.isWaterlogged()) {
+			return false;
+		}
+		if (data instanceof Levelled levelled && levelled.getLevel() != expectedLevel) {
+			return false;
+		}
+		return true;
+	}
+
+	private static void applyLightBlockData(Block b, int level) {
 		BlockData data = preparedLightData(level);
 		if (data != null) {
 			b.setBlockData(data, false);
-			return true;
+			return;
 		}
 		// Fallback for unit-test mocks where Material.LIGHT.createBlockData() is unavailable.
-		b.setType(Material.LIGHT);
+		b.setType(Material.LIGHT, false);
 		if (b.getBlockData() instanceof Levelled levelled) {
 			levelled.setLevel(level);
 			b.setBlockData(levelled, false);
 		}
-		return true;
 	}
 
 	private static BlockData preparedLightData(int level) {

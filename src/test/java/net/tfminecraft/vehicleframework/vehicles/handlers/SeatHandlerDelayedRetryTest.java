@@ -104,17 +104,19 @@ class SeatHandlerDelayedRetryTest {
             setField(handler, "v", vehicle);
             setField(handler, "manager", mm);
 
-            // Duplicate scheduling is deduplicated.
+            // Duplicate scheduling returns true (already pending) without scheduling a second task.
             AtomicInteger escalations = new AtomicInteger();
             assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
-            assertFalse(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
+            assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
             assertEquals(1, tasks.size());
 
-            // Delayed retry succeeds -> marks active rider, clears input, no escalation!
+            // Delayed retry runs while rider has no active ME controller -> succeeds!
+            me.when(() -> ModelEngineAPI.getMountPairManager().getController(riderId)).thenReturn(null, controller);
             tasks.removeFirst().run();
             assertEquals(0, escalations.get());
             assertTrue(handler.isPassenger(rider));
             assertEquals(1, spyVm.getActiveRiders().size());
+            me.when(() -> ModelEngineAPI.getMountPairManager().getController(riderId)).thenReturn(controller);
 
             // Dismount clears active rider and packet listener input.
             spyVm.dismount(rider);
@@ -147,6 +149,28 @@ class SeatHandlerDelayedRetryTest {
             assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
             tasks.removeFirst().run();
             when(rider.getWorld()).thenReturn(world);
+
+            // Rider already has a live ModelEngine mount controller -> aborts cleanly.
+            assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
+            tasks.removeFirst().run();
+            assertEquals(0, escalations.get());
+            me.when(() -> ModelEngineAPI.getMountPairManager().getController(riderId)).thenReturn(null);
+
+            // Rider mounted in another vehicle -> aborts cleanly (both activeVehicle map and vehicles list).
+            ActiveVehicle otherVehicle = mock(ActiveVehicle.class);
+            spyVm.markActiveRider(rider, otherVehicle);
+            assertTrue(spyVm.isMountedElsewhere(rider, vehicle));
+            assertFalse(spyVm.isMountedElsewhere(null, vehicle));
+            assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
+            tasks.removeFirst().run();
+            assertEquals(0, escalations.get());
+            spyVm.dismount(rider);
+            when(otherVehicle.isPassenger(rider, true)).thenReturn(true);
+            Entity otherEntity = mock(Entity.class);
+            spyVm.get().put(otherEntity, otherVehicle);
+            assertTrue(spyVm.isMountedElsewhere(rider, vehicle));
+            spyVm.get().remove(otherEntity);
+            assertFalse(spyVm.isMountedElsewhere(rider, vehicle));
 
             // Rider already mounted in another seat aborts cleanly without double-mounting.
             Seat otherSeat = new Seat(SeatType.PASSENGER, "other");
