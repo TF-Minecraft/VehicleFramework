@@ -33,9 +33,11 @@ class TrackDisplayChunkIndexTest {
         World world = mock(World.class);
         when(world.getName()).thenReturn("world");
 
-        try (MockedStatic<VehicleFramework> vf = mockStatic(VehicleFramework.class)) {
+        try (MockedStatic<VehicleFramework> vf = mockStatic(VehicleFramework.class);
+             MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
             vf.when(VehicleFramework::getInstance).thenReturn(null);
             vf.when(VehicleFramework::getTrackRegistry).thenReturn(registry);
+            bukkit.when(() -> org.bukkit.Bukkit.getWorld("world")).thenReturn(world);
 
             TrackDisplayManager manager = new TrackDisplayManager();
             for (int cx = 10; cx < 30; cx++) {
@@ -57,6 +59,8 @@ class TrackDisplayChunkIndexTest {
             when(another.getZ()).thenReturn(50);
             when(another.getEntities()).thenReturn(new Entity[0]);
             manager.spawnChunk(another);
+            when(registry.junctionsOn(spline.getId())).thenReturn(List.of(incomplete));
+            manager.spawnSwitchesForSpline(spline);
             verify(registry, times(2)).inWorld("world");
         }
     }

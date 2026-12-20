@@ -56,16 +56,16 @@ class ParticleOptimizationTest {
         Player wrongWorld = onlinePlayer(otherWorld, 5, 64, 0);
         List<Player> candidates = Arrays.asList(null, offline, wrongWorld, near, mid, far);
 
-        // Even tick: near and mid receive count=0 directional particles; far/offline/wrongWorld receive none.
+        // Even tick: near and mid receive forced count=0 directional particles; far/offline/wrongWorld receive none.
         data.spawnAmbient(origin, new Vector(0, 0, 1), candidates, 2L);
-        verify(near, times(2)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1));
-        verify(mid, times(2)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1));
-        verify(far, never()).spawnParticle(any(), any(Location.class), anyInt(), anyDouble(), anyDouble(), anyDouble(), anyDouble());
+        verify(near, times(2)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1), isNull(), eq(true));
+        verify(mid, times(2)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1), isNull(), eq(true));
+        verify(far, never()).spawnParticle(any(), any(Location.class), anyInt(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), anyBoolean());
 
         // Odd tick: near still gets full emission; mid is thinned; far stays skipped.
         data.spawnAmbient(origin, new Vector(0, 0, 1), candidates, 3L);
-        verify(near, times(4)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1));
-        verify(mid, times(2)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1));
+        verify(near, times(4)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1), isNull(), eq(true));
+        verify(mid, times(2)).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(1.0), eq(0.1), isNull(), eq(true));
 
         // Only far candidates -> empty recipients early return.
         data.spawnAmbient(origin, new Vector(0, 0, 1), List.of(far), 2L);
@@ -89,12 +89,17 @@ class ParticleOptimizationTest {
 
         // Zero vector with spread=0 stays finite (0,0,0) instead of normalizing to NaN.
         data.spawnAmbient(origin, new Vector(0, 0, 0), List.of(near), 0L);
-        verify(near).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(0.0), eq(0.0));
+        verify(near).spawnParticle(eq(Particle.SMOKE), eq(origin), eq(0), eq(0.0), eq(0.0), eq(0.0), eq(0.0), isNull(), eq(true));
 
         // NaN location or vector is safely dropped.
         data.spawnAmbient(new Location(world, Double.NaN, 64, 0), new Vector(1, 0, 0), List.of(near), 0L);
         data.spawnAmbient(origin, new Vector(Double.NaN, 0, 0), List.of(near), 0L);
-        verify(near, times(1)).spawnParticle(any(), any(Location.class), anyInt(), anyDouble(), anyDouble(), anyDouble(), anyDouble());
+        verify(near, times(1)).spawnParticle(any(), any(Location.class), anyInt(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), anyBoolean());
+
+        // BulletShooter guards zero/NaN direction vectors cleanly.
+        new net.tfminecraft.vehicleframework.weapons.shooter.BulletShooter(null)
+                .shoot(List.of(), null, origin, new Vector(0, 0, 0), null, null, null);
+        ImpactVfx.spawnForcedTo(List.of(), origin, Particle.SMOKE, 0, 0, 0, 0, 0, null);
 
         // RelativeMove rejects non-finite deltas or yaw.
         assertFalse(RelativeMove.send(near, Double.NaN, 0, 0, 0f));

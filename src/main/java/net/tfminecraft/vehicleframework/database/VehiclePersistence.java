@@ -52,26 +52,38 @@ public final class VehiclePersistence {
 		private final AtomicLong seq = new AtomicLong();
 		private final Map<String, Long> latestSeq = new ConcurrentHashMap<>();
 		private final Set<String> tombstoned = ConcurrentHashMap.newKeySet();
+		private int pendingBatches;
 
-		long recordLive(String uuid) {
+		synchronized long recordLive(String uuid) {
 			long next = seq.incrementAndGet();
 			tombstoned.remove(uuid);
 			latestSeq.put(uuid, next);
 			return next;
 		}
 
-		void recordTombstone(String uuid) {
+		synchronized void recordTombstone(String uuid) {
 			long next = seq.incrementAndGet();
 			tombstoned.add(uuid);
 			latestSeq.put(uuid, next);
 		}
 
-		boolean isCurrentAndLive(String uuid, long expectedSeq) {
+		synchronized boolean isCurrentAndLive(String uuid, long expectedSeq) {
 			if (uuid == null || uuid.isBlank() || tombstoned.contains(uuid)) {
 				return false;
 			}
 			Long latest = latestSeq.get(uuid);
 			return latest == null || latest <= expectedSeq;
+		}
+
+		synchronized void beginBatch() {
+			pendingBatches++;
+		}
+
+		synchronized void endBatch() {
+			if (pendingBatches > 0 && --pendingBatches == 0) {
+				latestSeq.clear();
+				tombstoned.clear();
+			}
 		}
 	}
 
@@ -230,21 +242,26 @@ public final class VehiclePersistence {
 	private Future<?> submitAsyncCheckpoint(
 			List<QueuedSnapshot> queued, WriteTracker tracker, File backupDir) {
 		VehicleRepository repo = this.repository;
+		tracker.beginBatch();
 		return writerExecutor().submit(() -> {
-			if (!queued.isEmpty()) {
-				writeBatchWithGuards(repo, tracker, queued);
-			}
 			try {
-				repo.checkpointWal(false);
-			} catch (Exception ex) {
-				log("SQLite async WAL checkpoint failed: " + ex.getMessage());
-			}
-			if (backupDir != null) {
-				try {
-					repo.vacuumIntoBackup(backupDir);
-				} catch (Exception ex) {
-					log("SQLite async VACUUM INTO backup failed: " + ex.getMessage());
+				if (!queued.isEmpty()) {
+					writeBatchWithGuards(repo, tracker, queued);
 				}
+				try {
+					repo.checkpointWal(false);
+				} catch (Exception ex) {
+					log("SQLite async WAL checkpoint failed: " + ex.getMessage());
+				}
+				if (backupDir != null) {
+					try {
+						repo.vacuumIntoBackup(backupDir);
+					} catch (Exception ex) {
+						log("SQLite async VACUUM INTO backup failed: " + ex.getMessage());
+					}
+				}
+			} finally {
+				tracker.endBatch();
 			}
 		});
 	}

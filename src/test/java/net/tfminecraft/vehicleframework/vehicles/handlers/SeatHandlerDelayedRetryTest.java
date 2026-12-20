@@ -148,6 +148,16 @@ class SeatHandlerDelayedRetryTest {
             tasks.removeFirst().run();
             when(rider.getWorld()).thenReturn(world);
 
+            // Rider already mounted in another seat aborts cleanly without double-mounting.
+            Seat otherSeat = new Seat(SeatType.PASSENGER, "other");
+            handler.getSeats().add(otherSeat);
+            otherSeat.mount(rider);
+            assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));
+            tasks.removeFirst().run();
+            assertEquals(0, escalations.get());
+            assertFalse(seat.isOccupied());
+            otherSeat.dismount();
+
             // Occupied seat aborts cleanly without escalating.
             seat.mount(mock(Entity.class));
             assertTrue(handler.scheduleDelayedMountRetry(rider, "driver", rider, escalations::incrementAndGet));

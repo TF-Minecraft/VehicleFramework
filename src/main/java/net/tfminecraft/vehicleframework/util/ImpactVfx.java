@@ -159,6 +159,30 @@ public final class ImpactVfx {
 		}
 	}
 
+	/**
+	 * Sends a forced particle packet directly to the pre-filtered recipients so clients render
+	 * vehicle exhaust beyond the 32-block unforced cutoff without broadcasting to the whole world.
+	 */
+	public static void spawnForcedTo(
+			List<Player> recipients,
+			Location loc,
+			Particle particle,
+			int count,
+			double offsetX,
+			double offsetY,
+			double offsetZ,
+			double extra,
+			Object data) {
+		if (recipients == null || recipients.isEmpty() || !isValidSpawn(loc, particle, offsetX, offsetY, offsetZ, extra)) {
+			return;
+		}
+		for (Player player : recipients) {
+			if (player != null) {
+				player.spawnParticle(particle, loc, count, offsetX, offsetY, offsetZ, extra, data, true);
+			}
+		}
+	}
+
 	private static boolean isValidSpawn(
 			Location loc, Particle particle, double offsetX, double offsetY, double offsetZ, double extra) {
 		if (loc == null || loc.getWorld() == null || particle == null) {

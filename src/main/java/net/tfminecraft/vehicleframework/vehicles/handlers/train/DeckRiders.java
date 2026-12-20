@@ -30,8 +30,8 @@ public final class DeckRiders {
 	private static final double REACH = 16;
 	// Feet no further than a step below a box top are lifted onto it.
 	private static final double STEP = 0.6;
-	// A jump larger than this between ticks (beyond normal train carry) indicates a teleport.
-	private static final double TELEPORT_RESET_DIST_SQ = 16.0 * 16.0;
+	// Minimum jump distance beyond unconfirmed shifts that indicates a genuine teleport.
+	private static final double TELEPORT_RESET_MARGIN = 16.0;
 	private static final Map<UUID, PlayerTrack> SENT = new HashMap<>();
 	private static long tick;
 
@@ -141,11 +141,24 @@ public final class DeckRiders {
 			return at;
 		}
 		org.bukkit.World world = loc.getWorld();
+		// A shift reaches the client and comes back in its movement a round trip later.
+		long unconfirmed = Math.round(Math.max(0, p.getPing()) / 50.0) + 1;
+		double shiftDx = 0;
+		double shiftDy = 0;
+		double shiftDz = 0;
+		for (Shift shift : track.shifts) {
+			if (tick - shift.tick() <= unconfirmed) {
+				shiftDx += shift.dx();
+				shiftDy += shift.dy();
+				shiftDz += shift.dz();
+			}
+		}
 		double jumpDx = loc.getX() - track.lastX;
 		double jumpDy = loc.getY() - track.lastY;
 		double jumpDz = loc.getZ() - track.lastZ;
 		double jumpSq = jumpDx * jumpDx + jumpDy * jumpDy + jumpDz * jumpDz;
-		if (world == null || world != track.world || !Double.isFinite(jumpSq) || jumpSq > TELEPORT_RESET_DIST_SQ) {
+		double allowedJump = TELEPORT_RESET_MARGIN + Math.sqrt(shiftDx * shiftDx + shiftDy * shiftDy + shiftDz * shiftDz);
+		if (world == null || world != track.world || !Double.isFinite(jumpSq) || jumpSq > allowedJump * allowedJump) {
 			// World change or genuine teleport invalidates prior relative-shift predictions.
 			SENT.remove(p.getUniqueId());
 			return at;
@@ -153,15 +166,9 @@ public final class DeckRiders {
 		track.lastX = loc.getX();
 		track.lastY = loc.getY();
 		track.lastZ = loc.getZ();
-		// A shift reaches the client and comes back in its movement a round trip later.
-		long unconfirmed = Math.round(Math.max(0, p.getPing()) / 50.0) + 1;
-		for (Shift shift : track.shifts) {
-			if (tick - shift.tick() <= unconfirmed) {
-				at[0] += shift.dx();
-				at[1] += shift.dy();
-				at[2] += shift.dz();
-			}
-		}
+		at[0] += shiftDx;
+		at[1] += shiftDy;
+		at[2] += shiftDz;
 		return at;
 	}
 

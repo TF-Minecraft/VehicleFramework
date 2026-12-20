@@ -32,6 +32,9 @@ public class BulletShooter implements Shooter {
 
 	@Override
 	public void shoot(List<Player> players, Entity vehicleRoot, Location loc, Vector vector, Ammunition a, ActiveWeapon w, Player gunner) {
+		if (loc == null || vector == null || !Double.isFinite(vector.lengthSquared()) || vector.lengthSquared() < 1e-12) {
+			return;
+		}
 		AmmunitionData ammoData = a.getData();
 		Bullet bullet = (Bullet) a;
 		Vector direction = vector.clone().normalize();

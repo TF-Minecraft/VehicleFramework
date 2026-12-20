@@ -624,6 +624,9 @@ public final class TrackDisplayManager implements Listener {
 			return;
 		}
 		for (TrackJunction junction : registry.junctionsOn(spline.getId())) {
+			if (junction == null || junction.branchSplineId == null) {
+				continue;
+			}
 			TrackSwitchPose pose = switchPose(spline, junction);
 			int cx = TrackChunks.chunkCoord(pose.x);
 			int cz = TrackChunks.chunkCoord(pose.z);

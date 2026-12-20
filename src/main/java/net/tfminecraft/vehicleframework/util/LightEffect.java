@@ -205,8 +205,7 @@ public class LightEffect {
 		}
 
 		Block b = world.getBlockAt(key.x(), key.y(), key.z());
-		Material type = b.getType();
-		if (type != Material.AIR && type != Material.CAVE_AIR) {
+		if (b.getType() != Material.AIR) {
 			return false;
 		}
 		applyLightBlockData(b, level);

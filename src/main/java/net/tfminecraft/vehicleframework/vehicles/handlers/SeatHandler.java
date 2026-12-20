@@ -296,6 +296,9 @@ public class SeatHandler {
 			if (v.getEntity() == null || !v.getEntity().isValid() || rider.getWorld() != v.getEntity().getWorld()) {
 				return;
 			}
+			if (getSeat(rider) != null || isPassenger(rider)) {
+				return;
+			}
 			Seat seat = getSeat(seatBone);
 			if (seat == null || seat.isOccupied()) {
 				return;

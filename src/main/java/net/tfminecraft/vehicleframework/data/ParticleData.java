@@ -103,7 +103,7 @@ public class ParticleData {
 		if (recipients == null || recipients.isEmpty()) {
 			return;
 		}
-		spawnToRecipients(spawnLocation, vector, recipients);
+		spawnToRecipients(spawnLocation, vector, recipients, true);
 	}
 
 	private void spawnParticle(Location spawnLocation, Vector vector, boolean nearbyPlayers) {
@@ -120,7 +120,7 @@ public class ParticleData {
 			if (recipients.isEmpty()) {
 				return;
 			}
-			spawnToRecipients(spawnLocation, vector, recipients);
+			spawnToRecipients(spawnLocation, vector, recipients, false);
 			return;
 		}
 		World world = spawnLocation.getWorld();
@@ -137,17 +137,28 @@ public class ParticleData {
 		}
 	}
 
-	private void spawnToRecipients(Location spawnLocation, Vector vector, List<Player> recipients) {
+	private void spawnToRecipients(Location spawnLocation, Vector vector, List<Player> recipients, boolean force) {
 		for (int i = 0; i < amount; i++) {
 			Vector dir = sampleDirection(vector);
-			ImpactVfx.spawnTo(
-					recipients,
-					spawnLocation,
-					particle,
-					0,
-					dir.getX(), dir.getY(), dir.getZ(),
-					speed,
-					null);
+			if (force) {
+				ImpactVfx.spawnForcedTo(
+						recipients,
+						spawnLocation,
+						particle,
+						0,
+						dir.getX(), dir.getY(), dir.getZ(),
+						speed,
+						null);
+			} else {
+				ImpactVfx.spawnTo(
+						recipients,
+						spawnLocation,
+						particle,
+						0,
+						dir.getX(), dir.getY(), dir.getZ(),
+						speed,
+						null);
+			}
 		}
 	}
 
