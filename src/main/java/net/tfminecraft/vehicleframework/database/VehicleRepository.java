@@ -229,6 +229,11 @@ public final class VehicleRepository {
 		database.execute("CREATE TABLE IF NOT EXISTS pending_owner_cleanup (uuid TEXT PRIMARY KEY, revision INTEGER NOT NULL)");
 		addColumnIfMissing("name", "TEXT NOT NULL DEFAULT ''");
 		addColumnIfMissing("owner", "TEXT NOT NULL DEFAULT 'none'");
+		database.execute("""
+				CREATE TRIGGER IF NOT EXISTS cancel_restored_owner_cleanup
+				AFTER UPDATE OF deleted ON vehicles WHEN OLD.deleted = 1 AND NEW.deleted = 0
+				BEGIN DELETE FROM pending_owner_cleanup WHERE uuid = NEW.uuid; END
+				""");
 		database.execute(CREATE_CHUNK_INDEX);
 		database.execute(CREATE_OWNER_INDEX);
 		database.executeUpdate(

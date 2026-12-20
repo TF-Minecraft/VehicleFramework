@@ -176,10 +176,15 @@ final class VehicleDeletion {
         var current = JsonParser.parseString(live.getPayloadJson()).getAsJsonObject().getAsJsonObject("containers");
         for (var entry : saved.entrySet()) {
             var box = entry.getValue().getAsJsonObject();
-            if (!box.getAsJsonArray("items").isEmpty()
-                    && (current == null || !current.has(box.get("id").getAsString()))) return true;
+            if (hasCargo(box) && (current == null || !current.has(box.get("id").getAsString()))) return true;
         }
         return false;
+    }
+
+    private static boolean hasCargo(JsonObject box) {
+        // Container.loadFromJson treats a missing items field as an empty legacy container.
+        if (!box.has("items")) return !box.has("id") || box.get("id").getAsString().isBlank();
+        return !box.getAsJsonArray("items").isEmpty();
     }
 
     static String liveBlock(ActiveVehicle live) {
@@ -203,7 +208,7 @@ final class VehicleDeletion {
         if (data.has("throttleTape")) return "deletion.tape";
         if (data.has("containers")) {
             for (var entry : data.getAsJsonObject("containers").entrySet()) {
-                if (!entry.getValue().getAsJsonObject().getAsJsonArray("items").isEmpty()) return "deletion.cargo";
+                if (hasCargo(entry.getValue().getAsJsonObject())) return "deletion.cargo";
             }
         }
         return null;

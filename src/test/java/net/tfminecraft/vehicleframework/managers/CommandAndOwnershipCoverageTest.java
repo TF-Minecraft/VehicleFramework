@@ -270,6 +270,10 @@ class CommandAndOwnershipCoverageTest {
         var saved = cart(",\"containers\":{\"box\":{\"id\":\"box\",\"items\":[[0,\"cargo\"]]}}");
         var live = cart("");
         assertTrue(VehicleDeletion.hiddenCargo(saved, live));
+        var empty = cart(",\"containers\":{\"box\":{\"id\":\"box\"}}");
+        assertFalse(VehicleDeletion.hiddenCargo(empty, live));
+        assertNull(VehicleDeletion.payloadBlock(empty));
+        assertEquals("deletion.cargo", VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{}}")));
         assertFalse(VehicleDeletion.hiddenCargo(saved, cart(",\"containers\":{\"box\":{\"items\":[]}}")));
         var db = storedCart(saved);
         when(vehicles.getByUUID("vehicle-id")).thenReturn(vehicle);
@@ -305,7 +309,7 @@ class CommandAndOwnershipCoverageTest {
         deletion.handle(player, "player_Alex", ask, vehicles);
         Said.times(1, player, "verified ownership");
         when(authority.mayDelete("vehicle-id", "player_Alex", player.getUniqueId())).thenReturn(true);
-        when(db.findLive("vehicle-id")).thenReturn(Optional.of(cart(",\"containers\":{\"box\":{}}")));
+        when(db.findLive("vehicle-id")).thenReturn(Optional.of(cart(",\"containers\":{\"box\":{\"items\":42}}")));
         deletion.handle(player, "player_Alex", ask, vehicles);
         Said.times(1, player, "Could not verify");
         verify(db, never()).deleteOwned(any(), anyBoolean());

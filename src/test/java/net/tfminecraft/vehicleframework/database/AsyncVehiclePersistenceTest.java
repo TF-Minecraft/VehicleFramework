@@ -158,6 +158,10 @@ class AsyncVehiclePersistenceTest {
             assertEquals(List.of("cart"), reopened.pendingOwnerCleanup());
             reopened.ownerCleanupDone("cart");
             assertTrue(reopened.pendingOwnerCleanup().isEmpty());
+            assertTrue(reopened.saveLive(snapshot("restored", "Cart", 2)));
+            assertTrue(reopened.deleteOwned(reopened.findLive("restored").orElseThrow(), true));
+            assertTrue(reopened.saveLive(snapshot("restored", "Restored", 3)));
+            assertTrue(reopened.pendingOwnerCleanup().isEmpty());
         } finally {
             reopened.close();
         }
