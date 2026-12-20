@@ -1,7 +1,12 @@
 package net.tfminecraft.vehicleframework.vehicles.handlers.utility;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
@@ -41,29 +46,57 @@ public class DirectionalLight {
 	}
 	
 	public void tick(List<Player> nearby) {
-		if(!active) return;
+		if(!active) {
+			LightEffect.releaseOwner(this);
+			return;
+		}
+		if (vector == null) {
+			LightEffect.releaseOwner(this);
+			return;
+		}
 		Location start = vector.getBaseLocation();
-		Vector direction = vector.getVector();
+		Vector rawDirection = vector.getVector();
+		if (start == null || start.getWorld() == null
+				|| !Double.isFinite(start.getX()) || !Double.isFinite(start.getY()) || !Double.isFinite(start.getZ())
+				|| rawDirection == null
+				|| !Double.isFinite(rawDirection.getX()) || !Double.isFinite(rawDirection.getY()) || !Double.isFinite(rawDirection.getZ())) {
+			LightEffect.releaseOwner(this);
+			return;
+		}
+		double lenSq = rawDirection.lengthSquared();
+		if (!Double.isFinite(lenSq) || lenSq < 1e-12) {
+			LightEffect.releaseOwner(this);
+			return;
+		}
 
-        direction = direction.normalize();
-        
-        int tp = power;
-        int m = 1;
-        Location lightLoc = start.clone().add(direction.clone().multiply(m));
-        while(tp > 0) {
-        	lightLoc = start.clone().add(direction.clone().multiply(m));
-        	sendFakeLight(lightLoc, 15); // Maximum light level
-            m++;
-            tp-=falloff;
-        }
+		Vector direction = rawDirection.clone().normalize();
+		World world = start.getWorld();
+		UUID worldId = world.getUID();
+		Map<LightEffect.BlockKey, Integer> desired = new LinkedHashMap<>();
+
+		int tp = power;
+		int m = 1;
+		while(tp > 0) {
+			double lx = start.getX() + direction.getX() * m;
+			double ly = start.getY() + direction.getY() * m;
+			double lz = start.getZ() + direction.getZ() * m;
+			if (Double.isFinite(lx) && Double.isFinite(ly) && Double.isFinite(lz)) {
+				LightEffect.BlockKey key = new LightEffect.BlockKey(
+						worldId,
+						(int) Math.floor(lx),
+						(int) Math.floor(ly),
+						(int) Math.floor(lz));
+				desired.put(key, 15);
+			}
+			m++;
+			tp -= falloff;
+		}
+		LightEffect.syncOwner(this, world, desired);
 	}
-	
-	
-	private void sendFakeLight(Location loc, int lightLevel) {
-		LightEffect e = new LightEffect();
-		e.createTemporaryLight(loc, lightLevel);
-    }
-	
+
+	public void clear() {
+		LightEffect.releaseOwner(this);
+	}
 
 	public String getVectorString() {
 		return vectorString;
@@ -80,9 +113,16 @@ public class DirectionalLight {
 	public int getPower() {
 		return power;
 	}
+
+	public boolean isActive() {
+		return active;
+	}
 	
 	public void toggle() {
 		active = !active;
+		if (!active) {
+			clear();
+		}
 	}
 	
 }

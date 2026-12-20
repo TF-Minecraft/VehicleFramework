@@ -397,13 +397,15 @@ class GearedEngineCoverageTest {
         config.createSection("particles.exhaust");
         config.set("particle-bones", List.of("base.align"));
         Fixture f = fixture(new GearedEngine(config));
+        Player observer = mock(Player.class);
+        List<Player> nearby = List.of(observer);
         f.throttle().setThrottle(20);
-        f.engine.tick(List.of());
-        verify(particle).spawnParticle(new Location(world, 0, 65, 0), new Vector(0, 1, 0));
+        f.engine.tick(nearby);
+        verify(particle).spawnAmbient(eq(new Location(world, 0, 65, 0)), eq(new Vector(0, 1, 0)), eq(nearby), anyLong());
         ActiveModel replacement = model();
         f.engine.updateModel(replacement);
-        f.engine.tick(List.of());
-        verify(particle, times(2)).spawnParticle(any(), eq(new Vector(0, 1, 0)));
+        f.engine.tick(nearby);
+        verify(particle, times(2)).spawnAmbient(any(), eq(new Vector(0, 1, 0)), eq(nearby), anyLong());
     }
 
     private Fixture fixture(boolean requireStart) { return fixture(new GearedEngine(config(requireStart))); }

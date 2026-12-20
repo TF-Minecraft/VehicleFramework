@@ -36,7 +36,7 @@ public final class TrackRegistry {
 	private final Map<UUID, TrackJunction> junctions = new ConcurrentHashMap<>();
 	// Bumped on every change to the splines or junctions, so a standing train can tell its
 	// placements still hold. Changed only on the server thread.
-	private volatile long version;
+	private volatile long version = 1L;
 	private long damageVersion = -1;
 	private boolean damaged;
 
@@ -1353,6 +1353,7 @@ public final class TrackRegistry {
 		for (TrackSpline spline : splines.values()) {
 			spline.invalidateVisuals();
 		}
+		version++;
 	}
 
 	public List<TrackSpline> inWorld(String world) {

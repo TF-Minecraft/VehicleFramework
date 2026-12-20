@@ -49,6 +49,12 @@ public class UtilityHandler {
 		}
 	}
 
+	public void clearLights() {
+		for(DirectionalLight l : lights) {
+			l.clear();
+		}
+	}
+
 	public List<DirectionalLight> getLights() {
 		return lights;
 	}

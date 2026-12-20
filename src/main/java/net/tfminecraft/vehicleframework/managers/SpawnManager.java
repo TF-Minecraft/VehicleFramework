@@ -265,6 +265,7 @@ public class SpawnManager implements Listener {
 		Chunk c = e.getChunk();
 		HashMap<Entity, ActiveVehicle> vc = (HashMap<Entity, ActiveVehicle>) vehicleManager.get().clone();
 		World world = c.getWorld();
+		net.tfminecraft.vehicleframework.util.LightEffect.onChunkUnload(world, c.getX(), c.getZ());
 		for (ActiveVehicle v : vc.values()) {
 			v.chunkUnloading(world, c.getX(), c.getZ());
 		}
@@ -292,6 +293,7 @@ public class SpawnManager implements Listener {
 
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void worldUnload(WorldUnloadEvent e) {
+		net.tfminecraft.vehicleframework.util.LightEffect.onWorldUnload(e.getWorld());
 		for (ActiveVehicle v : vehicleManager.get().values()) {
 			v.worldUnloading(e.getWorld());
 		}

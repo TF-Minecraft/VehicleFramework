@@ -1,7 +1,10 @@
 package net.tfminecraft.vehicleframework.vehicles.controller;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,6 +40,8 @@ public final class TerrainFollowEngine {
 	private static final double BOX_SHRINK = 0.05;
 	private static final double INSIDE_HIT = 0.01;
 	private static final double MAX_LANE_GAP = 0.25;
+	/** Smooth readiness cap when the immediate destination is loaded but terrain ahead is still loading. */
+	private static final double UNLOADED_AHEAD_PACE_FACTOR = 0.5;
 	private static final String BODY_BONE = "body";
 	private static final Set<String> loggedMissingProbes = ConcurrentHashMap.newKeySet();
 	private static final ConcurrentHashMap<String, FollowRuntime> runtime = new ConcurrentHashMap<>();
@@ -47,6 +52,150 @@ public final class TerrainFollowEngine {
 		double vx;
 		double vy;
 		double vz;
+	}
+
+	/**
+	 * Per-step block and collision-shape cache. Eliminates redundant {@code world.getBlockAt},
+	 * {@code isPassable}, and {@code getCollisionShape} calls across the dozens of swept AABB
+	 * samples inside one tick while enforcing {@code isChunkLoaded} before every world read.
+	 */
+	static final class StepBlockCache {
+		private static final double[] EMPTY_BOXES = new double[0];
+		private static final double[] UNLOADED_SENTINEL = new double[0];
+
+		private final World world;
+		private final Map<Long, Boolean> chunkLoaded = new HashMap<>();
+		private final Map<Long, double[]> blockBoxes = new HashMap<>();
+		private final Map<Long, Double> blockTopY = new HashMap<>();
+
+		StepBlockCache(World world) {
+			this.world = world;
+		}
+
+		boolean isChunkLoaded(int cx, int cz) {
+			long key = (((long) cx) << 32) ^ (cz & 0xffffffffL);
+			Boolean cached = chunkLoaded.get(key);
+			if (cached != null) {
+				return cached;
+			}
+			boolean loaded = world.isChunkLoaded(cx, cz);
+			chunkLoaded.put(key, loaded);
+			return loaded;
+		}
+
+		boolean isBlockLoaded(int bx, int bz) {
+			return isChunkLoaded(bx >> 4, bz >> 4);
+		}
+
+		boolean isAreaLoaded(double minX, double maxX, double minZ, double maxZ) {
+			int minCx = ((int) Math.floor(minX)) >> 4;
+			int maxCx = ((int) Math.floor(maxX)) >> 4;
+			int minCz = ((int) Math.floor(minZ)) >> 4;
+			int maxCz = ((int) Math.floor(maxZ)) >> 4;
+			for (int cx = minCx; cx <= maxCx; cx++) {
+				for (int cz = minCz; cz <= maxCz; cz++) {
+					if (!isChunkLoaded(cx, cz)) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		boolean isSegmentLoaded(double x0, double z0, double x1, double z1) {
+			return isAreaLoaded(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1));
+		}
+
+		/**
+		 * Returns world-space AABBs as flat 6-tuples [minX, maxX, minY, maxY, minZ, maxZ, ...],
+		 * {@link #EMPTY_BOXES} for passable/empty blocks, or {@link #UNLOADED_SENTINEL} if the
+		 * chunk is not loaded.
+		 */
+		double[] collisionBoxes(int x, int y, int z) {
+			if (!isBlockLoaded(x, z)) {
+				return UNLOADED_SENTINEL;
+			}
+			long key = packBlock(x, y, z);
+			double[] cached = blockBoxes.get(key);
+			if (cached != null) {
+				return cached;
+			}
+			Block block = world.getBlockAt(x, y, z);
+			if (block.isPassable()) {
+				blockBoxes.put(key, EMPTY_BOXES);
+				return EMPTY_BOXES;
+			}
+			Collection<BoundingBox> locals = block.getCollisionShape().getBoundingBoxes();
+			if (locals.isEmpty()) {
+				blockBoxes.put(key, EMPTY_BOXES);
+				return EMPTY_BOXES;
+			}
+			double[] flat = new double[locals.size() * 6];
+			int idx = 0;
+			double top = y;
+			for (BoundingBox local : locals) {
+				flat[idx++] = x + local.getMinX();
+				flat[idx++] = x + local.getMaxX();
+				flat[idx++] = y + local.getMinY();
+				double bmaxY = y + local.getMaxY();
+				flat[idx++] = bmaxY;
+				flat[idx++] = z + local.getMinZ();
+				flat[idx++] = z + local.getMaxZ();
+				if (bmaxY > top) {
+					top = bmaxY;
+				}
+			}
+			blockBoxes.put(key, flat);
+			blockTopY.put(key, top);
+			return flat;
+		}
+
+		double collisionTopY(Block block) {
+			Location at = block.getLocation();
+			int x = at.getBlockX();
+			int y = at.getBlockY();
+			int z = at.getBlockZ();
+			long key = packBlock(x, y, z);
+			Double cached = blockTopY.get(key);
+			if (cached != null) {
+				return cached;
+			}
+			double top = y;
+			Collection<BoundingBox> locals = block.getCollisionShape().getBoundingBoxes();
+			if (locals.isEmpty()) {
+				top = y + 1.0;
+			} else {
+				for (BoundingBox local : locals) {
+					top = Math.max(top, y + local.getMaxY());
+				}
+			}
+			blockTopY.put(key, top);
+			return top;
+		}
+
+		double stackedTopY(Block block) {
+			double top = collisionTopY(block);
+			Location at = block.getLocation();
+			int x = at.getBlockX();
+			int y = at.getBlockY() + 1;
+			int z = at.getBlockZ();
+			if (at.getWorld() == null || !isBlockLoaded(x, z)) {
+				return top;
+			}
+			double[] aboveBoxes = collisionBoxes(x, y, z);
+			for (int i = 3; i < aboveBoxes.length; i += 6) {
+				if (aboveBoxes[i] > top) {
+					top = aboveBoxes[i];
+				}
+			}
+			return top;
+		}
+
+		private static long packBlock(int x, int y, int z) {
+			return (((long) (x & 0x3FFFFFF)) << 38)
+					| (((long) (z & 0x3FFFFFF)) << 12)
+					| (y & 0xFFFL);
+		}
 	}
 
 	private TerrainFollowEngine() {
@@ -77,9 +226,28 @@ public final class TerrainFollowEngine {
 			}
 			return null;
 		}
-		FollowRuntime rt = runtime.computeIfAbsent(v.getUUID(), key -> new FollowRuntime());
 		Location current = entity.getLocation().clone();
+		World world = current.getWorld();
+		if (world == null
+				|| !Double.isFinite(current.getX())
+				|| !Double.isFinite(current.getY())
+				|| !Double.isFinite(current.getZ())) {
+			return null;
+		}
 		BoundingBox box = entity.getBoundingBox();
+		if (box == null
+				|| !Double.isFinite(box.getMinX()) || !Double.isFinite(box.getMaxX())
+				|| !Double.isFinite(box.getMinY()) || !Double.isFinite(box.getMaxY())
+				|| !Double.isFinite(box.getMinZ()) || !Double.isFinite(box.getMaxZ())) {
+			return null;
+		}
+		StepBlockCache cache = new StepBlockCache(world);
+		if (!cache.isAreaLoaded(box.getMinX(), box.getMaxX(), box.getMinZ(), box.getMaxZ())) {
+			// Hold safely without triggering synchronous chunk loads.
+			return new Result(current, new Vector(0, 0, 0), null);
+		}
+		BoundingBox shrunkBase = box.clone().expand(-BOX_SHRINK, 0, -BOX_SHRINK);
+		FollowRuntime rt = runtime.computeIfAbsent(v.getUUID(), key -> new FollowRuntime());
 		double footY = box.getMinY();
 		double locOffset = current.getY() - footY;
 		double wallTop = footY + config.getStepHeight() + 0.05;
@@ -95,7 +263,7 @@ public final class TerrainFollowEngine {
 		if (probeStarts.isEmpty()) {
 			Location downStart = bodyDownStart(v, current, config);
 			debugStarts.add(downStart);
-			RayTraceResult down = rayDown(downStart, wallTop);
+			RayTraceResult down = rayDown(downStart, wallTop, cache);
 			if (down != null) {
 				hitCount = 1;
 				wheelSupportY = down.getHitPosition().getY() + locOffset;
@@ -109,14 +277,14 @@ public final class TerrainFollowEngine {
 			hitY = new double[n];
 			hit = new boolean[n];
 			for (int i = 0; i < n; i++) {
-				RayTraceResult down = rayDown(probeStarts.get(i), wallTop);
+				RayTraceResult down = rayDown(probeStarts.get(i), wallTop, cache);
 				if (down != null) {
 					hit[i] = true;
 					hitY[i] = down.getHitPosition().getY();
 					hitCount++;
-					World world = probeStarts.get(i).getWorld();
-					if (world != null) {
-						debugHits.add(down.getHitPosition().toLocation(world));
+					World probeWorld = probeStarts.get(i).getWorld();
+					if (probeWorld != null) {
+						debugHits.add(down.getHitPosition().toLocation(probeWorld));
 					}
 				}
 			}
@@ -153,13 +321,16 @@ public final class TerrainFollowEngine {
 
 		if (rt.airborne && !grounded) {
 			spawnTerrainDebug(v, debugStarts, debugHits);
-			return airborneStep(v, entity, current, dir, config, rt, footY, hitCount);
+			return airborneStep(v, cache, shrunkBase, current, dir, config, rt, footY, hitCount);
 		}
 
 		Vector horizontal = TerrainFollowMath.flattenHorizontal(
 				base.horizontalMoveVector(v, vector, dir));
-		double speed = horizontal.length();
+		double speed = Double.isFinite(horizontal.length()) ? horizontal.length() : 0.0;
 		Vector heading = speed < 1e-6 ? new Vector(0, 0, 0) : horizontal.clone().normalize();
+		if (speed >= 1e-6) {
+			speed = paceForTerrainReadiness(cache, box, heading, speed, config);
+		}
 		double effectiveSnap = TerrainFollowMath.effectiveSnap(
 				config.getSnapSpeed(), speed, config.getClimbLeadFactor(), config.getStepHeight());
 
@@ -192,12 +363,16 @@ public final class TerrainFollowEngine {
 			boolean blocked = false;
 			double highestStep = Double.NaN;
 			for (double lane : lanes) {
-				Location foot = new Location(
-						current.getWorld(),
-						current.getX() - heading.getZ() * lane,
-						footY + 0.08,
-						current.getZ() + heading.getX() * lane);
-				RayTraceResult forward = current.getWorld().rayTraceBlocks(
+				double footX = current.getX() - heading.getZ() * lane;
+				double footZ = current.getZ() + heading.getX() * lane;
+				double endX = footX + heading.getX() * look;
+				double endZ = footZ + heading.getZ() * look;
+				if (!cache.isSegmentLoaded(footX, footZ, endX, endZ)) {
+					blocked = true;
+					continue;
+				}
+				Location foot = new Location(world, footX, footY + 0.08, footZ);
+				RayTraceResult forward = world.rayTraceBlocks(
 						foot,
 						heading,
 						look,
@@ -205,7 +380,7 @@ public final class TerrainFollowEngine {
 						true);
 				Block hitBlock = forward == null ? null : forward.getHitBlock();
 				if (hitBlock != null) {
-					double top = stackedTopY(hitBlock);
+					double top = cache.stackedTopY(hitBlock);
 					TerrainFollowMath.ForwardObstacle kind = TerrainFollowMath.classifyForward(
 							footY,
 							top,
@@ -236,9 +411,9 @@ public final class TerrainFollowEngine {
 		if (speed >= 1e-6) {
 			Location lookOrigin = probeStarts.isEmpty()
 					? bodyDownStart(v, current, config)
-					: new Location(current.getWorld(), current.getX(), footY + 0.2, current.getZ());
+					: new Location(world, current.getX(), footY + 0.2, current.getZ());
 			lookaheadY = sampleLookaheadY(
-					lookOrigin, heading, speed * config.getClimbLeadTicks(), locOffset, wallTop, debugHits);
+					lookOrigin, heading, speed * config.getClimbLeadTicks(), locOffset, wallTop, debugHits, cache);
 		}
 
 		double destYRaw = destY;
@@ -254,17 +429,46 @@ public final class TerrainFollowEngine {
 
 		spawnTerrainDebug(v, debugStarts, debugHits);
 		DestResolve resolved = resolveDest(
-				entity, current, destX, destY, destZ, contactY, stepTopY, effectiveSnap, config.getStepHeight(), dir);
+				cache, shrunkBase, current, destX, destY, destZ, contactY, stepTopY, effectiveSnap, config.getStepHeight(), dir);
 		storeGroundedMomentum(rt, current, resolved.dest, heading, speed);
 		Result interpolated = interpolResult(current, resolved.dest, speed, tilt, false);
 		Result result = new Result(
 				interpolated.location,
-				clearCarry(entity, current, resolved.dest, interpolated.velocity),
+				clearCarry(cache, shrunkBase, current, resolved.dest, interpolated.velocity),
 				interpolated.tilt);
 		logStep(
 				v, dir, speed, footY, current, proposedX, proposedZ, fwdLog, destYRaw, destY, hitCount,
 				resolved, result, lookaheadY, effectiveSnap, false, rt);
 		return result;
+	}
+
+	/**
+	 * Smoothly paces speed only when terrain chunks in the vehicle's immediate path or lookahead
+	 * are not yet loaded. Full speed is restored immediately once chunks are loaded (never ping-based).
+	 */
+	private static double paceForTerrainReadiness(
+			StepBlockCache cache, BoundingBox box, Vector heading, double speed, TerrainFollowConfig config) {
+		double dx = heading.getX() * speed;
+		double dz = heading.getZ() * speed;
+		double sweptMinX = Math.min(box.getMinX(), box.getMinX() + dx);
+		double sweptMaxX = Math.max(box.getMaxX(), box.getMaxX() + dx);
+		double sweptMinZ = Math.min(box.getMinZ(), box.getMinZ() + dz);
+		double sweptMaxZ = Math.max(box.getMaxZ(), box.getMaxZ() + dz);
+		if (!cache.isAreaLoaded(sweptMinX, sweptMaxX, sweptMinZ, sweptMaxZ)) {
+			return 0.0;
+		}
+		double probeReach = speed * Math.max(1, config.getClimbLeadTicks())
+				+ Math.max(box.getWidthX(), box.getWidthZ()) * 0.5 + 0.25;
+		double aheadX = heading.getX() * probeReach;
+		double aheadZ = heading.getZ() * probeReach;
+		double aheadMinX = Math.min(box.getMinX(), box.getMinX() + aheadX);
+		double aheadMaxX = Math.max(box.getMaxX(), box.getMaxX() + aheadX);
+		double aheadMinZ = Math.min(box.getMinZ(), box.getMinZ() + aheadZ);
+		double aheadMaxZ = Math.max(box.getMaxZ(), box.getMaxZ() + aheadZ);
+		if (!cache.isAreaLoaded(aheadMinX, aheadMaxX, aheadMinZ, aheadMaxZ)) {
+			return speed * UNLOADED_AHEAD_PACE_FACTOR;
+		}
+		return speed;
 	}
 
 	/** Climb uses snap-speed; downhill snaps to probe support in one tick. */
@@ -300,7 +504,8 @@ public final class TerrainFollowEngine {
 	}
 
 	private static DestResolve resolveDest(
-			Entity entity,
+			StepBlockCache cache,
+			BoundingBox shrunkBase,
 			Location current,
 			double destX,
 			double destY,
@@ -313,18 +518,17 @@ public final class TerrainFollowEngine {
 		Location unstuck = null;
 		boolean reverse = dir == Direction.BACKWARD;
 		boolean climbUnstick = !reverse && !Double.isNaN(contactY) && contactY > current.getY();
-		if (climbUnstick && destinationBlocked(entity, current, current)) {
-			Location nudged = current.clone();
+		if (climbUnstick && destinationBlocked(cache, shrunkBase, 0, 0, 0)) {
 			double maxY = current.getY() + stepHeight;
 			for (double y = current.getY() + 0.05; y <= maxY + 1e-6; y += 0.05) {
-				nudged.setY(y);
-				if (!destinationBlocked(entity, current, nudged)) {
-					unstuck = nudged.clone();
+				if (!destinationBlocked(cache, shrunkBase, 0, y - current.getY(), 0)) {
+					unstuck = locAt(current, current.getX(), y, current.getZ());
 					break;
 				}
 			}
 		}
-		DestResolve moved = raiseThenSlide(entity, current, destX, destY, destZ, contactY, stepTopY, snapSpeed, reverse);
+		DestResolve moved = raiseThenSlide(
+				cache, shrunkBase, current, destX, destY, destZ, contactY, stepTopY, snapSpeed, reverse);
 		if (!"stay".equals(moved.path)) {
 			if (unstuck != null) {
 				return new DestResolve(moved.dest, "unstick+" + moved.path, moved.aabbBlocked);
@@ -338,7 +542,8 @@ public final class TerrainFollowEngine {
 	}
 
 	private static DestResolve raiseThenSlide(
-			Entity entity,
+			StepBlockCache cache,
+			BoundingBox shrunkBase,
 			Location current,
 			double destX,
 			double destY,
@@ -349,18 +554,16 @@ public final class TerrainFollowEngine {
 			boolean reverse) {
 		double dx = destX - current.getX();
 		double dz = destZ - current.getZ();
+		double curY = current.getY();
 		TerrainFollowMath.KinematicMove move = TerrainFollowMath.raiseThenSlide(
 				dx,
 				dz,
-				current.getY(),
+				curY,
 				destY,
 				contactY,
 				stepTopY,
 				snapSpeed,
-				(ox, oz, y) -> destinationBlocked(
-						entity,
-						current,
-						locAt(current, current.getX() + ox, y, current.getZ() + oz)),
+				(ox, oz, y) -> destinationBlocked(cache, shrunkBase, ox, y - curY, oz),
 				reverse);
 		Location dest = locAt(
 				current,
@@ -372,7 +575,8 @@ public final class TerrainFollowEngine {
 
 	private static Result airborneStep(
 			ActiveVehicle v,
-			Entity entity,
+			StepBlockCache cache,
+			BoundingBox shrunkBase,
 			Location current,
 			Direction dir,
 			TerrainFollowConfig config,
@@ -391,14 +595,13 @@ public final class TerrainFollowEngine {
 		double clearVertical = TerrainFollowMath.farthestUnblocked(
 				verticalDistance,
 				TerrainFollowMath.SLIDE_STEP,
-				d -> destinationBlocked(entity, current,
-						locAt(current, current.getX(), current.getY() + verticalDirection * d, current.getZ())));
+				d -> destinationBlocked(cache, shrunkBase, 0, verticalDirection * d, 0));
 		double destY = current.getY() + verticalDirection * clearVertical;
 		boolean yBlocked = clearVertical + 1e-6 < verticalDistance;
 		if (yBlocked) {
 			rt.vy = 0;
 		}
-		final double slideY = destY;
+		final double slideDy = destY - current.getY();
 		double dist = Math.hypot(dx, dz);
 		double ox = 0;
 		double oz = 0;
@@ -407,10 +610,7 @@ public final class TerrainFollowEngine {
 			double far = TerrainFollowMath.farthestUnblocked(
 					dist,
 					TerrainFollowMath.SLIDE_STEP,
-					d -> destinationBlocked(
-							entity,
-							current,
-							locAt(current, current.getX() + dx * d / dist, slideY, current.getZ() + dz * d / dist)));
+					d -> destinationBlocked(cache, shrunkBase, dx * d / dist, slideDy, dz * d / dist));
 			ox = dx * far / dist;
 			oz = dz * far / dist;
 			aabbBlocked |= far + 1e-6 < dist;
@@ -418,14 +618,14 @@ public final class TerrainFollowEngine {
 			rt.vz = oz;
 		}
 		Location dest = locAt(current, current.getX() + ox, destY, current.getZ() + oz);
-		if (destinationBlocked(entity, current, dest)) {
+		if (destinationBlocked(cache, shrunkBase, ox, slideDy, oz)) {
 			dest = current.clone();
 			rt.vx = 0;
 			rt.vz = 0;
 			aabbBlocked = true;
 		}
 		DestResolve resolved = new DestResolve(dest, "air", aabbBlocked);
-		Vector vel = clearCarry(entity, current, dest, new Vector(rt.vx, rt.vy, rt.vz));
+		Vector vel = clearCarry(cache, shrunkBase, current, dest, new Vector(rt.vx, rt.vy, rt.vz));
 		Result result = new Result(dest, vel, null);
 		logStep(
 				v, dir, Math.hypot(rt.vx, rt.vz), footY, current, current.getX() + dx, current.getZ() + dz,
@@ -438,20 +638,26 @@ public final class TerrainFollowEngine {
 	 * collision box, so a carry the vehicle's box can't make pushes it into a wall and wedges it.
 	 * Each level axis of the carry is kept only as far as the box fits beyond {@code dest}.
 	 */
-	private static Vector clearCarry(Entity entity, Location current, Location dest, Vector vel) {
+	private static Vector clearCarry(
+			StepBlockCache cache, BoundingBox shrunkBase, Location current, Location dest, Vector vel) {
 		double vx = vel.getX();
 		double vz = vel.getZ();
+		double baseDx = dest.getX() - current.getX();
+		double baseDy = dest.getY() - current.getY();
+		double baseDz = dest.getZ() - current.getZ();
 		if (Math.hypot(vx, vz) < 1e-9
-				|| !destinationBlocked(entity, current, locAt(current, dest.getX() + vx, dest.getY(), dest.getZ() + vz))) {
+				|| !destinationBlocked(cache, shrunkBase, baseDx + vx, baseDy, baseDz + vz)) {
 			return vel;
 		}
-		double cx = carryAlong(entity, current, dest, vx, 0);
-		double cz = carryAlong(entity, current, locAt(current, dest.getX() + cx, dest.getY(), dest.getZ()), 0, vz);
+		double cx = carryAlong(cache, shrunkBase, baseDx, baseDy, baseDz, vx, 0);
+		double cz = carryAlong(cache, shrunkBase, baseDx + cx, baseDy, baseDz, 0, vz);
 		return new Vector(cx, vel.getY(), cz);
 	}
 
 	/** The part of a one-axis carry ({@code ax} or {@code az}, the other 0) the box can make from {@code from}. */
-	private static double carryAlong(Entity entity, Location current, Location from, double ax, double az) {
+	private static double carryAlong(
+			StepBlockCache cache, BoundingBox shrunkBase,
+			double fromDx, double fromDy, double fromDz, double ax, double az) {
 		double signed = ax + az;
 		double len = Math.abs(signed);
 		if (len < 1e-9) {
@@ -461,9 +667,11 @@ public final class TerrainFollowEngine {
 				len,
 				TerrainFollowMath.SLIDE_STEP,
 				d -> destinationBlocked(
-						entity,
-						current,
-						locAt(current, from.getX() + ax * d / len, from.getY(), from.getZ() + az * d / len)));
+						cache,
+						shrunkBase,
+						fromDx + ax * d / len,
+						fromDy,
+						fromDz + az * d / len));
 		return signed * far / len;
 	}
 
@@ -481,7 +689,7 @@ public final class TerrainFollowEngine {
 
 	private static double sampleLookaheadY(
 			Location origin, Vector heading, double lookahead, double locOffset, double wallTop,
-			List<Location> debugHits) {
+			List<Location> debugHits, StepBlockCache cache) {
 		if (origin == null || origin.getWorld() == null || heading == null || lookahead < 1e-6) {
 			return Double.NaN;
 		}
@@ -491,7 +699,7 @@ public final class TerrainFollowEngine {
 		for (int i = 0; i < fractions.length; i++) {
 			double dist = lookahead * fractions[i];
 			Location start = origin.clone().add(heading.getX() * dist, 0, heading.getZ() * dist);
-			RayTraceResult down = rayDown(start, wallTop);
+			RayTraceResult down = rayDown(start, wallTop, cache);
 			if (down != null) {
 				hit[i] = true;
 				hitY[i] = down.getHitPosition().getY();
@@ -591,7 +799,12 @@ public final class TerrainFollowEngine {
 		}
 	}
 
-	private static RayTraceResult rayDown(Location start, double wallTop) {
+	static RayTraceResult rayDown(Location start, double wallTop, StepBlockCache cache) {
+		if (start == null || start.getWorld() == null
+				|| !Double.isFinite(start.getX()) || !Double.isFinite(start.getY()) || !Double.isFinite(start.getZ())
+				|| !cache.isBlockLoaded(start.getBlockX(), start.getBlockZ())) {
+			return null;
+		}
 		RayTraceResult down = start.getWorld().rayTraceBlocks(
 				start,
 				new Vector(0, -1, 0),
@@ -604,7 +817,7 @@ public final class TerrainFollowEngine {
 		// A ray that starts inside a block reports a hit where it starts. That is ground only when
 		// the block is a step the vehicle may climb: inside a taller wall it would lift the vehicle
 		// up the wall face a little every tick.
-		if (start.getY() - down.getHitPosition().getY() < INSIDE_HIT && stackedTopY(down.getHitBlock()) > wallTop) {
+		if (start.getY() - down.getHitPosition().getY() < INSIDE_HIT && cache.stackedTopY(down.getHitBlock()) > wallTop) {
 			return null;
 		}
 		return down;
@@ -646,10 +859,10 @@ public final class TerrainFollowEngine {
 			}
 			ModelBone bone = model.getBone(id).get();
 			Location loc = bone.getLocation();
-			if (loc == null || loc.getWorld() == null) {
-				continue;
+			if (loc != null && loc.getWorld() != null
+					&& Double.isFinite(loc.getX()) && Double.isFinite(loc.getY()) && Double.isFinite(loc.getZ())) {
+				starts.add(loc.clone().add(0, 0.2, 0));
 			}
-			starts.add(loc.clone().add(0, 0.2, 0));
 		}
 		return starts;
 	}
@@ -660,74 +873,43 @@ public final class TerrainFollowEngine {
 		if (model != null && model.getBone(BODY_BONE).isPresent()) {
 			ModelBone bone = model.getBone(BODY_BONE).get();
 			Location boneLoc = bone.getLocation();
-			if (boneLoc != null && boneLoc.getWorld() != null) {
+			if (boneLoc != null && boneLoc.getWorld() != null
+					&& Double.isFinite(boneLoc.getX()) && Double.isFinite(boneLoc.getY()) && Double.isFinite(boneLoc.getZ())) {
 				body = boneLoc.clone().add(0, 0.2, 0);
 			}
 		}
 		return TerrainFollowMath.bodySampleOrigin(config.getGroundProbes(), body);
 	}
 
-	private static double collisionTopY(Block block) {
-		double top = block.getY();
-		var shape = block.getCollisionShape();
-		if (shape.getBoundingBoxes().isEmpty()) {
-			return block.getY() + 1.0;
-		}
-		Location base = block.getLocation();
-		for (BoundingBox local : shape.getBoundingBoxes()) {
-			top = Math.max(top, base.getY() + local.getMaxY());
-		}
-		return top;
-	}
-
-	/** Obstacle top including a solid block stacked right on it, so a two-high wall is no step. */
-	private static double stackedTopY(Block block) {
-		double top = collisionTopY(block);
-		Location at = block.getLocation();
-		Block above = at.getWorld() == null ? null
-				: at.getWorld().getBlockAt(at.getBlockX(), at.getBlockY() + 1, at.getBlockZ());
-		if (above != null && !above.isPassable() && !above.getCollisionShape().getBoundingBoxes().isEmpty()) {
-			top = Math.max(top, collisionTopY(above));
-		}
-		return top;
-	}
-
-	private static boolean destinationBlocked(Entity entity, Location from, Location dest) {
-		BoundingBox box = entity.getBoundingBox().clone();
-		double dx = dest.getX() - from.getX();
-		double dy = dest.getY() - from.getY();
-		double dz = dest.getZ() - from.getZ();
-		BoundingBox shifted = box.shift(dx, dy, dz);
-		shifted.expand(-BOX_SHRINK, 0, -BOX_SHRINK);
-		double minY = shifted.getMinY() + 0.08;
-		World world = dest.getWorld();
-		int minBx = (int) Math.floor(shifted.getMinX());
-		int maxBx = (int) Math.floor(shifted.getMaxX());
+	static boolean destinationBlocked(
+			StepBlockCache cache, BoundingBox shrunkBase, double dx, double dy, double dz) {
+		double minX = shrunkBase.getMinX() + dx;
+		double maxX = shrunkBase.getMaxX() + dx;
+		double minY = shrunkBase.getMinY() + dy + 0.08;
+		double maxY = shrunkBase.getMaxY() + dy;
+		double minZ = shrunkBase.getMinZ() + dz;
+		double maxZ = shrunkBase.getMaxZ() + dz;
+		int minBx = (int) Math.floor(minX);
+		int maxBx = (int) Math.floor(maxX);
 		int minBy = (int) Math.floor(minY);
-		int maxBy = (int) Math.floor(shifted.getMaxY());
-		int minBz = (int) Math.floor(shifted.getMinZ());
-		int maxBz = (int) Math.floor(shifted.getMaxZ());
+		int maxBy = (int) Math.floor(maxY);
+		int minBz = (int) Math.floor(minZ);
+		int maxBz = (int) Math.floor(maxZ);
 		for (int x = minBx; x <= maxBx; x++) {
 			for (int y = minBy; y <= maxBy; y++) {
 				for (int z = minBz; z <= maxBz; z++) {
-					Block block = world.getBlockAt(x, y, z);
-					if (block.isPassable()) {
-						continue;
+					double[] aabbs = cache.collisionBoxes(x, y, z);
+					if (aabbs == StepBlockCache.UNLOADED_SENTINEL) {
+						return true;
 					}
-					var shape = block.getCollisionShape();
-					Location base = block.getLocation();
-					for (BoundingBox local : shape.getBoundingBoxes()) {
-						double bminX = base.getX() + local.getMinX();
-						double bmaxX = base.getX() + local.getMaxX();
-						double bminY = base.getY() + local.getMinY();
-						double bmaxY = base.getY() + local.getMaxY();
-						double bminZ = base.getZ() + local.getMinZ();
-						double bmaxZ = base.getZ() + local.getMaxZ();
+					for (int i = 0; i < aabbs.length; i += 6) {
 						if (TerrainFollowMath.destinationOverlaps(
-								shifted.getMinX(), shifted.getMaxX(),
-								minY, shifted.getMaxY(),
-								shifted.getMinZ(), shifted.getMaxZ(),
-								bminX, bmaxX, bminY, bmaxY, bminZ, bmaxZ)) {
+								minX, maxX,
+								minY, maxY,
+								minZ, maxZ,
+								aabbs[i], aabbs[i + 1],
+								aabbs[i + 2], aabbs[i + 3],
+								aabbs[i + 4], aabbs[i + 5])) {
 							return true;
 						}
 					}

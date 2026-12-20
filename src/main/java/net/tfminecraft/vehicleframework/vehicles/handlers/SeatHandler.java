@@ -38,6 +38,10 @@ public class SeatHandler {
 	
 	private ActiveVehicle v;
 
+	// Incremented on model swaps, dismountAll, and clear to invalidate stale delayed mount retries.
+	private int mountGeneration;
+	private final java.util.Set<java.util.UUID> pendingMountRetries = new java.util.HashSet<>();
+
 	public SeatHandler(List<String> seats, Vehicle v) {
 		for(String seat : seats) {
 			this.seats.add(new Seat(seat, v.getId()));
@@ -58,6 +62,8 @@ public class SeatHandler {
 	}
 	
 	public void updateModel(ActiveModel m) {
+		mountGeneration++;
+		pendingMountRetries.clear();
 		manager = m.getMountManager().orElse(null);
 	}
 	
@@ -116,6 +122,9 @@ public class SeatHandler {
 	public MountResult changeSeat(Entity e, Seat seat) {
 		if (e == null || seat == null || seat.isOccupied()) {
 			return MountResult.UNAVAILABLE;
+		}
+		if (e instanceof Player p && VehicleFramework.getPacketListener() != null) {
+			VehicleFramework.getPacketListener().clearInput(p);
 		}
 		dismountPassenger(e, true);
 		MountResult result = addPassenger(e, seat);
@@ -180,6 +189,8 @@ public class SeatHandler {
 		}
 	}
 	public void dismountAll() {
+		mountGeneration++;
+		pendingMountRetries.clear();
 		for(Seat s : seats) {
 			if(!s.isOccupied()) continue;
 			Entity e = s.getEntity();
@@ -217,7 +228,7 @@ public class SeatHandler {
 		if(manager == null) {
 			for (Seat s : new ArrayList<>(seats)) {
 				if (!s.isOccupied()) continue;
-				rejectOccupied(s.getEntity(), s.getBone());
+				rejectOccupied(s.getEntity(), s.getBone(), false);
 			}
 			return;
 		}
@@ -233,7 +244,7 @@ public class SeatHandler {
 			if (acceptMount(e, s.getBone())) {
 				continue;
 			}
-			rejectOccupied(e, s.getBone());
+			rejectOccupied(e, s.getBone(), true);
 		}
 		if(verify.size() > 0) {
 			for(Entity e : verify) {
@@ -246,12 +257,74 @@ public class SeatHandler {
 		}
 	}
 
-	private void rejectOccupied(Entity e, String bone) {
+	/**
+	 * Attempts one bounded delayed remount (2 ticks later) with identity, occupancy, and generation
+	 * checks before escalating to a full SQLite vehicle unload/reload. Returns {@code true} if a
+	 * delayed retry was scheduled.
+	 */
+	public boolean scheduleDelayedMountRetry(Entity rider, String seatBone, Player notify, Runnable escalate) {
+		if (v == null || v.isDestroyed() || manager == null || rider == null || seatBone == null
+				|| VehicleFramework.plugin == null || rider.getUniqueId() == null) {
+			return false;
+		}
+		java.util.UUID riderId = rider.getUniqueId();
+		if (!pendingMountRetries.add(riderId)) {
+			return false;
+		}
+		int expectedGeneration = mountGeneration;
+		String vehicleUuid = v.getUUID();
+		org.bukkit.scheduler.BukkitScheduler scheduler = org.bukkit.Bukkit.getScheduler();
+		if (scheduler == null) {
+			pendingMountRetries.remove(riderId);
+			return false;
+		}
+		scheduler.runTaskLater(VehicleFramework.plugin, () -> {
+			pendingMountRetries.remove(riderId);
+			if (mountGeneration != expectedGeneration || v.isDestroyed() || manager == null) {
+				return;
+			}
+			if (v.getVehicleManager() != null && vehicleUuid != null && v.getVehicleManager().getByUUID(vehicleUuid) != v) {
+				return;
+			}
+			Entity currentRider = org.bukkit.Bukkit.getEntity(riderId);
+			if (currentRider != rider || !rider.isValid() || rider.isDead()) {
+				return;
+			}
+			if (rider instanceof Player player && !player.isOnline()) {
+				return;
+			}
+			if (v.getEntity() == null || !v.getEntity().isValid() || rider.getWorld() != v.getEntity().getWorld()) {
+				return;
+			}
+			Seat seat = getSeat(seatBone);
+			if (seat == null || seat.isOccupied()) {
+				return;
+			}
+			manager.dismountPassenger(rider);
+			MountResult retryResult = addPassenger(rider, seat);
+			if (retryResult == MountResult.MOUNTED) {
+				if (rider instanceof Player player && v.getVehicleManager() != null) {
+					v.getVehicleManager().markActiveRider(player, v);
+				}
+				return;
+			}
+			if (retryResult == MountResult.REJECTED && escalate != null) {
+				escalate.run();
+			}
+		}, 2L);
+		return true;
+	}
+
+	private void rejectOccupied(Entity e, String bone, boolean allowDelayedRetry) {
 		dismountPassenger(e, false);
 		if (v == null) {
 			return;
 		}
 		Player notify = e instanceof Player player ? player : null;
-		v.getVehicleManager().recoverRejectedMount(v, e, bone, notify);
+		Runnable escalate = () -> v.getVehicleManager().recoverRejectedMount(v, e, bone, notify);
+		if (allowDelayedRetry && scheduleDelayedMountRetry(e, bone, notify, escalate)) {
+			return;
+		}
+		escalate.run();
 	}
 }

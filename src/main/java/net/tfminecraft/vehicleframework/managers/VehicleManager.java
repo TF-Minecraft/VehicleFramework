@@ -1,6 +1,7 @@
 package net.tfminecraft.vehicleframework.managers;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -100,6 +101,7 @@ import net.tfminecraft.vehicleframework.vehicles.handlers.VehicleTicketInteract;
 import net.tfminecraft.vehicleframework.vehicles.handlers.VehicleTicketItems;
 import net.tfminecraft.vehicleframework.vehicles.handlers.VehicleTicketRules;
 import net.tfminecraft.vehicleframework.vehicles.handlers.TowHandler;
+import net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler;
 import net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.MountResult;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
 import net.tfminecraft.vehicleframework.vehicles.handlers.train.ConsistRelinker;
@@ -406,18 +408,15 @@ public class VehicleManager implements Listener{
 						live.add(v);
 					}
 				}
-				persistence.saveLiveBatch(live).forEach((v, result) -> {
+				// Snapshots are captured on the main thread; SQLite batch write, WAL checkpoint,
+				// and VACUUM INTO backup run on the single ordered background writer thread.
+				boolean runBackup = checkpoints++ % BACKUP_EVERY_CHECKPOINTS == 0;
+				persistence.checkpointAsync(live, runBackup, (v, result) -> {
 					if (result.isFailed()) {
 						VFLogger.log("Failed to persist " + describeVehicle(v) + " at " + describeLocation(v)
 								+ " during checkpoint: " + result.reason());
 					}
 				});
-				persistence.checkpointWal(false);
-				// The backup copies the whole database on the main thread, so it runs every
-				// BACKUP_EVERY_CHECKPOINTS checkpoints (30 minutes), starting with the first.
-				if (checkpoints++ % BACKUP_EVERY_CHECKPOINTS == 0) {
-					persistence.vacuumIntoBackup();
-				}
 	        }
 	    }.runTaskTimer(VehicleFramework.plugin, 0L, 6000L);
 	}
@@ -448,12 +447,34 @@ public class VehicleManager implements Listener{
 		return false;
 	}
 	
+	public Collection<Player> getActiveRiders() {
+		if (activeVehicle.isEmpty()) {
+			return List.of();
+		}
+		return new ArrayList<>(activeVehicle.keySet());
+	}
+
+	public void markActiveRider(Player p, ActiveVehicle v) {
+		if (p == null || v == null) {
+			return;
+		}
+		tempVehicle.remove(p);
+		activeVehicle.put(p, v);
+		cleanup.markUsed(v, System.currentTimeMillis());
+		if (VehicleFramework.getPacketListener() != null) {
+			VehicleFramework.getPacketListener().clearInput(p);
+		}
+	}
+
 	public void dismount(Player p) {
 		cleanup.markUsed(activeVehicle.remove(p), System.currentTimeMillis());
 		if (p != null) {
 			packetSneak.remove(p.getUniqueId());
 			mountedLeftClickAt.remove(p.getUniqueId());
 			pendingAirborneDismount.remove(p.getUniqueId());
+			if (VehicleFramework.getPacketListener() != null) {
+				VehicleFramework.getPacketListener().clearInput(p);
+			}
 		}
 	}
 
@@ -1094,13 +1115,15 @@ public class VehicleManager implements Listener{
 		if (result != MountResult.MOUNTED) {
 			if (result == MountResult.REJECTED) {
 				p.closeInventory();
-				recoverRejectedMount(v, p, seat.getBone(), p);
+				SeatHandler handler = v.getSeatHandler();
+				if (handler == null || !handler.scheduleDelayedMountRetry(
+						p, seat.getBone(), p, () -> recoverRejectedMount(v, p, seat.getBone(), p))) {
+					recoverRejectedMount(v, p, seat.getBone(), p);
+				}
 			}
 			return false;
 		}
-		if (tempVehicle.containsKey(p)) tempVehicle.remove(p);
-		if (!activeVehicle.containsKey(p)) activeVehicle.put(p, v);
-		cleanup.markUsed(v, System.currentTimeMillis());
+		markActiveRider(p, v);
 		return true;
 	}
 

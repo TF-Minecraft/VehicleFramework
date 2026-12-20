@@ -580,6 +580,7 @@ public class ActiveVehicle {
 		try {
 			seatHandler.dismountAll();
 			closeStorage();
+			if (utilityHandler != null) utilityHandler.clearLights();
 			VehicleRemovePayload resolved = payload != null
 				? payload
 				: VehicleRemovePayload.remove(VehicleRemoveReason.GENERIC);

@@ -30,13 +30,37 @@ public final class DeckRiders {
 	private static final double REACH = 16;
 	// Feet no further than a step below a box top are lifted onto it.
 	private static final double STEP = 0.6;
-	private static final Map<UUID, Deque<Shift>> SENT = new HashMap<>();
+	// A jump larger than this between ticks (beyond normal train carry) indicates a teleport.
+	private static final double TELEPORT_RESET_DIST_SQ = 16.0 * 16.0;
+	private static final Map<UUID, PlayerTrack> SENT = new HashMap<>();
 	private static long tick;
 
 	private record Shift(long tick, double dx, double dy, double dz) {
 	}
 
+	private static final class PlayerTrack {
+		org.bukkit.World world;
+		double lastX;
+		double lastY;
+		double lastZ;
+		final Deque<Shift> shifts = new ArrayDeque<>();
+
+		PlayerTrack(org.bukkit.World world, double x, double y, double z) {
+			this.world = world;
+			this.lastX = x;
+			this.lastY = y;
+			this.lastZ = z;
+		}
+	}
+
 	private DeckRiders() {
+	}
+
+	/** Clears predicted carry shifts for a player (world change, teleport, respawn, quit). */
+	public static void forget(UUID playerId) {
+		if (playerId != null) {
+			SENT.remove(playerId);
+		}
 	}
 
 	public static void tick(Collection<ActiveVehicle> vehicles) {
@@ -57,7 +81,8 @@ public final class DeckRiders {
 				continue;
 			}
 			double max = Cache.trainDeckCarryMaxSpeed;
-			if (max <= 0 || from.distance(to) > max) {
+			double dist = from.distance(to);
+			if (max <= 0 || !Double.isFinite(dist) || dist > max) {
 				// Too fast to hold on: the deck slides out from under them.
 				continue;
 			}
@@ -66,8 +91,8 @@ public final class DeckRiders {
 				if (carried.contains(p.getUniqueId()) || !canRide(p)) {
 					continue;
 				}
-				double[] at = clientPosition(p);
 				Location seen = p.getLocation();
+				double[] at = clientPosition(p, seen);
 				// The estimate can count a shift the server has already seen, so a rider near
 				// an edge counts as on the deck if either their estimate or last report is on it.
 				if (!body.getDeck().carries(from, at[0], at[1], at[2])
@@ -76,17 +101,24 @@ public final class DeckRiders {
 				}
 				double[] next = Deck.carry(from, to, at[0], at[1], at[2]);
 				double floor = body.getDeck().support(from, to, next[0], next[2]);
-				if (next[1] < floor && next[1] > floor - STEP) {
+				if (Double.isFinite(floor) && next[1] < floor && next[1] > floor - STEP) {
 					// Lift feet out of a box they would sink into, or they fall through it.
 					next[1] = floor;
 				}
 				double dx = next[0] - at[0];
 				double dy = next[1] - at[1];
 				double dz = next[2] - at[2];
-				if (RelativeMove.send(p, dx, dy, dz, Deck.turn(from, to))) {
+				float turn = Deck.turn(from, to);
+				if (RelativeMove.send(p, dx, dy, dz, turn)) {
 					carried.add(p.getUniqueId());
-					SENT.computeIfAbsent(p.getUniqueId(), id -> new ArrayDeque<>())
-							.addLast(new Shift(tick, dx, dy, dz));
+					org.bukkit.World world = seen.getWorld();
+					PlayerTrack track = SENT.computeIfAbsent(p.getUniqueId(),
+							id -> new PlayerTrack(world, seen.getX(), seen.getY(), seen.getZ()));
+					track.world = world;
+					track.lastX = seen.getX();
+					track.lastY = seen.getY();
+					track.lastZ = seen.getZ();
+					track.shifts.addLast(new Shift(tick, dx, dy, dz));
 				}
 			}
 		}
@@ -102,16 +134,28 @@ public final class DeckRiders {
 	 * Where the player is on their own client. The server only knows where the client last
 	 * said it was, which lags behind the shifts sent to it since, so add those back.
 	 */
-	private static double[] clientPosition(Player p) {
-		Location loc = p.getLocation();
+	private static double[] clientPosition(Player p, Location loc) {
 		double[] at = { loc.getX(), loc.getY(), loc.getZ() };
-		Deque<Shift> sent = SENT.get(p.getUniqueId());
-		if (sent == null) {
+		PlayerTrack track = SENT.get(p.getUniqueId());
+		if (track == null) {
 			return at;
 		}
+		org.bukkit.World world = loc.getWorld();
+		double jumpDx = loc.getX() - track.lastX;
+		double jumpDy = loc.getY() - track.lastY;
+		double jumpDz = loc.getZ() - track.lastZ;
+		double jumpSq = jumpDx * jumpDx + jumpDy * jumpDy + jumpDz * jumpDz;
+		if (world == null || world != track.world || !Double.isFinite(jumpSq) || jumpSq > TELEPORT_RESET_DIST_SQ) {
+			// World change or genuine teleport invalidates prior relative-shift predictions.
+			SENT.remove(p.getUniqueId());
+			return at;
+		}
+		track.lastX = loc.getX();
+		track.lastY = loc.getY();
+		track.lastZ = loc.getZ();
 		// A shift reaches the client and comes back in its movement a round trip later.
 		long unconfirmed = Math.round(Math.max(0, p.getPing()) / 50.0) + 1;
-		for (Shift shift : sent) {
+		for (Shift shift : track.shifts) {
 			if (tick - shift.tick() <= unconfirmed) {
 				at[0] += shift.dx();
 				at[1] += shift.dy();
@@ -122,9 +166,9 @@ public final class DeckRiders {
 	}
 
 	private static void forgetOld() {
-		Iterator<Deque<Shift>> players = SENT.values().iterator();
+		Iterator<PlayerTrack> players = SENT.values().iterator();
 		while (players.hasNext()) {
-			Deque<Shift> sent = players.next();
+			Deque<Shift> sent = players.next().shifts;
 			while (!sent.isEmpty() && tick - sent.peekFirst().tick() > KEEP_TICKS) {
 				sent.pollFirst();
 			}

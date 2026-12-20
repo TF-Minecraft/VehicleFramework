@@ -162,10 +162,14 @@ public class Cache {
 	}
 	
 	public static void removeLights() {
+		net.tfminecraft.vehicleframework.util.LightEffect.clearAll();
 		for(Location loc : lightLocations) {
+			if (loc == null || loc.getWorld() == null) continue;
+			if (!loc.getWorld().isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) continue;
 			if(loc.getBlock().getType().equals(Material.LIGHT)) {
 				loc.getBlock().setType(Material.AIR);
 			}
 		}
+		lightLocations.clear();
 	}
 }

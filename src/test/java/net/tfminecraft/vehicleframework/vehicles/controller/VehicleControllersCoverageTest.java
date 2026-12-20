@@ -120,7 +120,7 @@ class VehicleControllersCoverageTest {
         verify(f.grid.block(1, 65, 0), times(1)).breakNaturally();
         f.location.setX(1.1); c.calculateFloat(f.vehicle, new Vector()); verify(f.grid.block(1, 65, 0), times(2)).breakNaturally();
         f.location.setY(63.5); c.calculateFloat(f.vehicle, new Vector()); verify(f.grid.block(1, 65, 0), times(3)).breakNaturally();
-        World other = mock(World.class); when(other.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(f.grid.block(1, 65, 0));
+        World other = mock(World.class); when(other.isChunkLoaded(anyInt(), anyInt())).thenReturn(true); when(other.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(f.grid.block(1, 65, 0));
         when(f.entity.getWorld()).thenReturn(other); c.calculateFloat(f.vehicle, new Vector());
         verify(f.grid.block(1, 65, 0), atLeast(4)).breakNaturally();
     }
@@ -505,6 +505,7 @@ class VehicleControllersCoverageTest {
         final World world = mock(World.class); final Map<Cell, Block> blocks = new HashMap<>();
         Function<Cell, Material> fill = p -> Material.AIR;
         Grid() {
+            when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
             when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenAnswer(c -> block(c.getArgument(0), c.getArgument(1), c.getArgument(2)));
             when(world.getBlockAt(any(Location.class))).thenAnswer(c -> { Location p = c.getArgument(0); return block(p.getBlockX(), p.getBlockY(), p.getBlockZ()); });
         }

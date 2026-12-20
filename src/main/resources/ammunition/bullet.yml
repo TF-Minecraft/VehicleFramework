@@ -8,7 +8,7 @@ bullet:
     range: 120.0
     particles:
         smoke:
-            particle: SMOKE_NORMAL
+            particle: SMOKE
             amount: 1
             spread: 0.001
             speed: 0.001

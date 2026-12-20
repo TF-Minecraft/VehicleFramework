@@ -37,6 +37,11 @@ public final class RelativeMove {
 
 	/** Moves the player by (dx, dy, dz) and turns them by {@code yaw} degrees. */
 	public static boolean send(Player player, double dx, double dy, double dz, float yaw) {
+		if (player == null
+				|| !Double.isFinite(dx) || !Double.isFinite(dy) || !Double.isFinite(dz)
+				|| !Float.isFinite(yaw)) {
+			return false;
+		}
 		if (!ready && !load(player)) {
 			return false;
 		}

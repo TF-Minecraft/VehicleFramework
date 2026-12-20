@@ -566,24 +566,25 @@ class VehicleManagerCoverageTest {
         assertDoesNotThrow(() -> timers.get(0).run()); assertDoesNotThrow(() -> timers.get(1).run());
         assertTrue(map("tow").isEmpty());
         VehiclePersistence persistence = persistence(); ActiveVehicle saved = vehicle("saved"); register(saved);
-        when(persistence.saveLiveBatch(anyCollection())).thenAnswer(call -> {
-            Map<ActiveVehicle, VehiclePersistResult> results = new LinkedHashMap<>();
-            for (ActiveVehicle each : call.<Collection<ActiveVehicle>>getArgument(0))
-                results.put(each, each == v ? VehiclePersistResult.failed("full") : VehiclePersistResult.saved());
-            return results;
+        when(persistence.checkpointAsync(anyCollection(), anyBoolean(), any())).thenAnswer(call -> {
+            java.util.function.BiConsumer<ActiveVehicle, VehiclePersistResult> onFail = call.getArgument(2);
+            for (ActiveVehicle each : call.<Collection<ActiveVehicle>>getArgument(0)) {
+                if (each == v && onFail != null) onFail.accept(each, VehiclePersistResult.failed("full"));
+            }
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
         });
-        timers.get(2).run(); verify(persistence).checkpointWal(false); verify(persistence).vacuumIntoBackup();
+        timers.get(2).run(); verify(persistence).checkpointAsync(anyCollection(), eq(true), any());
         verify(persistence, never()).saveLiveResult(any());
         String failed = "Failed to persist " + VehicleManager.describeVehicle(v) + " at " + VehicleManager.describeLocation(v) + " during checkpoint: full";
         logger.verify(() -> VFLogger.log(failed));
         logger.verify(() -> VFLogger.log(contains("'Cart saved'")), never());
         when(v.isDestroyed()).thenReturn(true); timers.get(2).run();
-        verify(persistence).saveLiveBatch(List.of(saved));
+        verify(persistence).checkpointAsync(eq(List.of(saved)), eq(false), any());
         // The backup copy runs on the first checkpoint and then every BACKUP_EVERY_CHECKPOINTS.
         for (int i = 2; i < VehicleManager.BACKUP_EVERY_CHECKPOINTS; i++) timers.get(2).run();
-        verify(persistence, times(1)).vacuumIntoBackup();
-        timers.get(2).run(); verify(persistence, times(2)).vacuumIntoBackup();
-        verify(persistence, times(VehicleManager.BACKUP_EVERY_CHECKPOINTS + 1)).checkpointWal(false);
+        verify(persistence, times(1)).checkpointAsync(anyCollection(), eq(true), any());
+        timers.get(2).run(); verify(persistence, times(2)).checkpointAsync(anyCollection(), eq(true), any());
+        verify(persistence, times(VehicleManager.BACKUP_EVERY_CHECKPOINTS + 1)).checkpointAsync(anyCollection(), anyBoolean(), any());
         manager.reload(); verify(manager.getSpawnManager()).reload();
     }
 

@@ -15,14 +15,14 @@ import org.json.simple.parser.JSONParser;
 final class TrackedCarIndex {
 	private final Map<String, TrackedCar> byUuid = new HashMap<>();
 
-	void replace(Iterable<VehicleSnapshot> rows) {
+	synchronized void replace(Iterable<VehicleSnapshot> rows) {
 		byUuid.clear();
 		for (VehicleSnapshot row : rows) {
 			put(row);
 		}
 	}
 
-	void put(VehicleSnapshot snapshot) {
+	synchronized void put(VehicleSnapshot snapshot) {
 		String key = normalizeUuid(snapshot.getUuid());
 		if (key == null) {
 			return;
@@ -35,14 +35,14 @@ final class TrackedCarIndex {
 		}
 	}
 
-	void remove(String uuid) {
+	synchronized void remove(String uuid) {
 		String key = normalizeUuid(uuid);
 		if (key != null) {
 			byUuid.remove(key);
 		}
 	}
 
-	List<TrackedCar> all() {
+	synchronized List<TrackedCar> all() {
 		return List.copyOf(byUuid.values());
 	}
 

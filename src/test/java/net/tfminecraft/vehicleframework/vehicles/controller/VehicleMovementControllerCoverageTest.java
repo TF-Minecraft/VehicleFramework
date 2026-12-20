@@ -83,6 +83,7 @@ class VehicleMovementControllerCoverageTest {
         when(entity.getWorld()).thenReturn(world);
         when(entity.getBoundingBox()).thenReturn(new BoundingBox(7.5, 64, 7.5, 8.5, 66, 8.5));
         when(entity.teleport(any(Location.class))).thenAnswer(call -> { location = ((Location) call.getArgument(0)).clone(); return true; });
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         when(world.getBlockAt(any(Location.class))).thenReturn(ground);
         when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(ground);
         when(ground.isPassable()).thenReturn(true);

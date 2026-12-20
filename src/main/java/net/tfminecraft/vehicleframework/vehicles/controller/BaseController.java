@@ -54,28 +54,46 @@ public class BaseController {
 	
 	private Vector harnessVector(ActiveVehicle v, VectorBone vector, Entity e, Vector velocity, Direction dir) {
 		Harness h = (Harness) v.getComponent(Component.HARNESS);
-		if(h.hasMounts() && e != null && e.isValid() && e instanceof LivingEntity) {
-        	Vector direction = vector.getVector().clone().normalize();
+		if(h.hasMounts() && e != null && e.isValid() && e instanceof LivingEntity && vector != null) {
+        	Vector direction = safeUnitDirection(vector.getVector());
+        	double speed = h.getSpeed();
+        	if (direction == null || !Double.isFinite(speed)) {
+        		return new Vector(0, 0, 0);
+        	}
 
-        	if(dir.equals(Direction.FORWARD)) velocity = direction.multiply(h.getSpeed()); // Forward velocity  
-        	if(dir.equals(Direction.BACKWARD)) velocity = direction.multiply(h.getSpeed()*-0.3); // Backward velocity  
+        	if(dir.equals(Direction.FORWARD)) velocity = direction.multiply(speed); // Forward velocity  
+        	if(dir.equals(Direction.BACKWARD)) velocity = direction.multiply(speed*-0.3); // Backward velocity  
         	
         }
 		return velocity;
 	}
 	
 	private Vector engineVector(ActiveVehicle v, VectorBone vector, Entity e, Vector velocity) {
-		if (e != null && e.isValid() && e instanceof LivingEntity) {
-        	Vector direction = vector.getVector().clone().normalize();
+		if (e != null && e.isValid() && e instanceof LivingEntity && vector != null) {
+        	Vector direction = safeUnitDirection(vector.getVector());
+        	if (direction == null) {
+        		return new Vector(0, 0, 0);
+        	}
 			if(v.getCurrentState().getType().equals(State.FLYING) && v.hasComponent(Component.WINGS) && (v.getThrottle() != null && v.getThrottle().getCurrent() <= 10)) {
 				double scale = (20-v.getThrottle().getCurrent())/20.0;
 				//So you dont just stop mid air
 				velocity = direction.multiply(0.65*scale); // Forward velocity 
 			} else{
-				velocity = direction.multiply(v.getAccessPanel().getSpeed()); // Forward velocity 
+				double speed = v.getAccessPanel().getSpeed();
+				if (!Double.isFinite(speed)) {
+					return new Vector(0, 0, 0);
+				}
+				velocity = direction.multiply(speed); // Forward velocity 
 			}
         }
 		return velocity;
+	}
+
+	private static Vector safeUnitDirection(Vector raw) {
+		if (raw == null || !Double.isFinite(raw.lengthSquared()) || raw.lengthSquared() < 1e-12) {
+			return null;
+		}
+		return raw.clone().normalize();
 	}
 	
 	public Direction getDirection(ActiveVehicle v) {

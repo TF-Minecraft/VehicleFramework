@@ -57,6 +57,7 @@ class TerrainFollowEngineCoverageTest {
         engineLog.when(() -> GroundEngineLog.formatEngineFragment(vehicle)).thenReturn("");
         engineLog.when(() -> GroundEngineLog.append(anyString())).thenAnswer(call -> { messages.add(call.getArgument(0)); return null; });
         when(world.getName()).thenReturn("terrain");
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         location = new Location(world, .5, 64, .5, 25, 6);
         velocity = new Vector();
         config = config(List.of());

@@ -185,10 +185,12 @@ class VehicleComponentsCoverageTest {
         particles.when(() -> ParticleLoader.getParticlesFromConfig(any())).thenReturn(List.of(particle));
         YamlConfiguration config = config(false); config.createSection("particles.exhaust");
         config.set("particle-bones", List.of("base.align"));
-        EngineFixture f = engine(new Engine(config)); f.throttle().setThrottle(30); f.engine.tick(List.of());
-        verify(particle).spawnParticle(new Location(world, 0, 65, 0), new Vector(0, 1, 0));
-        f.engine.updateModel(model(80)); f.engine.tick(List.of());
-        verify(particle).spawnParticle(new Location(world, 0, 80, 0), new Vector(0, 1, 0));
+        EngineFixture f = engine(new Engine(config)); f.throttle().setThrottle(30);
+        List<Player> nearby = List.of(mock(Player.class));
+        f.engine.tick(nearby);
+        verify(particle).spawnAmbient(eq(new Location(world, 0, 65, 0)), eq(new Vector(0, 1, 0)), eq(nearby), anyLong());
+        f.engine.updateModel(model(80)); f.engine.tick(nearby);
+        verify(particle).spawnAmbient(eq(new Location(world, 0, 80, 0)), eq(new Vector(0, 1, 0)), eq(nearby), anyLong());
     }
 
     @Test void unattendedGroundedEngineReturnsToIdleAndStops() {
