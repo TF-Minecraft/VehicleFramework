@@ -917,7 +917,7 @@ class VehicleManagerCoverageTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"unload-failed", "storage-closed", "missing-save", "unknown-type", "spawn-failed", "missing-seat", "missing-rider", "player", "rejected-player", "server-denied", "animal", "rejected-animal"})
+    @ValueSource(strings = {"unload-failed", "storage-closed", "missing-save", "unknown-type", "spawn-failed", "missing-seat", "missing-rider", "mounted-elsewhere", "player", "rejected-player", "server-denied", "animal", "rejected-animal"})
     void rejectedMountReloadEitherRetriesTheSavedSeatOrReportsWhyItCannot(String outcome) {
         Player player = player("Ryan"); ActiveVehicle old = vehicle("v"), fresh = vehicle("v"); register(old);
         VehiclePersistence persistence = persistence();
@@ -938,9 +938,12 @@ class VehicleManagerCoverageTest {
         when(fresh.addPassenger(rider, seat)).thenReturn(outcome.startsWith("rejected-") ? MountResult.REJECTED : MountResult.MOUNTED);
         if (outcome.equals("storage-closed")) storage.when(VehiclePersistence::current).thenReturn(persistence, (VehiclePersistence) null);
         if (outcome.equals("server-denied")) fresh.getOwnerData().setOwner("server");
+        if (outcome.equals("mounted-elsewhere")) manager.markActiveRider(player, vehicle("other"));
         manager.recoverRejectedMount(old, rider, "seat", player);
         assertEquals(1, scheduled.size()); scheduled.removeFirst().run();
-        if (outcome.equals("server-denied")) {
+        if (outcome.equals("mounted-elsewhere")) {
+            verify(old, never()).remove(any(VehicleRemoveReason.class));
+        } else if (outcome.equals("server-denied")) {
             verify(fresh, never()).addPassenger(any(), any());
             Said.times(1, player, "This is a server vehicle.");
         } else if (Set.of("player", "rejected-player", "animal", "rejected-animal").contains(outcome)) {

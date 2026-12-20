@@ -159,29 +159,31 @@ class AsyncVehiclePersistenceTest {
         VehicleRepository realRepo = VehicleRepository.open(dbFile);
         try {
             VehicleRepository spyRepo = spy(realRepo);
-            java.util.concurrent.CountDownLatch txFailed = new java.util.concurrent.CountDownLatch(1);
-            java.util.concurrent.CountDownLatch syncDone = new java.util.concurrent.CountDownLatch(1);
-
-            // Force transaction failure, then pause BEFORE per-item fallback acquires tracker lock,
-            // allowing main thread to run a newer save + tombstone concurrently.
-            doAnswer(inv -> {
-                txFailed.countDown();
-                assertTrue(syncDone.await(5, TimeUnit.SECONDS));
-                throw new RuntimeException("simulated tx failure");
-            }).when(spyRepo).runInTransaction(any());
-
             VehiclePersistence persistence = new VehiclePersistence(spyRepo);
             assertTrue(persistence.saveLive(snapshot("veh-fb-1", "Initial 1", 1.0)));
             assertTrue(persistence.saveLive(snapshot("veh-fb-2", "Initial 2", 2.0)));
 
-            // Note: runInTransaction holds tracker lock, so we simulate the race by failing tx immediately
-            // and blocking on the first item's saveLive while the second item gets superseded/tombstoned!
+            // Force transaction failure so writeBatchWithGuards enters the per-item fallback loop.
             doThrow(new RuntimeException("simulated tx failure")).when(spyRepo).runInTransaction(any());
-            java.util.concurrent.CountDownLatch inFirstFallback = new java.util.concurrent.CountDownLatch(1);
+
+            // Pause inside item 0's synchronized(tracker) saveLive, attempt concurrent sync writes
+            // on veh-fb-1 and veh-fb-2 (verifying they serialize on tracker), then let them win
+            // before items 1 & 2 run their guarded fallback writes.
+            java.util.concurrent.CountDownLatch insideItem0 = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch releaseItem0 = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch syncCompleted = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicBoolean staleWritten = new java.util.concurrent.atomic.AtomicBoolean(false);
+
             doAnswer(inv -> {
                 VehicleSnapshot snap = inv.getArgument(0);
                 if ("veh-fb-0".equals(snap.getUuid())) {
-                    inFirstFallback.countDown();
+                    insideItem0.countDown();
+                    assertTrue(releaseItem0.await(5, TimeUnit.SECONDS));
+                    return realRepo.saveLive(snap);
+                }
+                if (syncCompleted.getCount() == 0
+                        && ("Stale Fallback".equals(snap.getName()) || "Resurrect Fallback".equals(snap.getName()))) {
+                    staleWritten.set(true);
                 }
                 return realRepo.saveLive(snap);
             }).when(spyRepo).saveLive(any());
@@ -191,16 +193,30 @@ class AsyncVehiclePersistenceTest {
                     snapshot("veh-fb-1", "Stale Fallback", 5.0),
                     snapshot("veh-fb-2", "Resurrect Fallback", 6.0)), null);
 
-            assertTrue(inFirstFallback.await(5, TimeUnit.SECONDS));
-            // Concurrently supersede veh-fb-1 and tombstone veh-fb-2 while fallback is running.
-            assertTrue(persistence.saveLive(snapshot("veh-fb-1", "Newer Sync", 50.0)));
-            assertTrue(persistence.tombstone("veh-fb-2"));
+            assertTrue(insideItem0.await(5, TimeUnit.SECONDS));
+
+            // Start concurrent sync save + tombstone while item 0 holds the tracker monitor.
+            Thread syncThread = new Thread(() -> {
+                assertTrue(persistence.saveLive(snapshot("veh-fb-1", "Newer Sync", 50.0)));
+                assertTrue(persistence.tombstone("veh-fb-2"));
+                syncCompleted.countDown();
+            }, "test-sync-writer");
+            syncThread.start();
+
+            // Sync thread must remain blocked while item 0 holds the tracker monitor.
+            assertFalse(syncCompleted.await(100, TimeUnit.MILLISECONDS),
+                    "Sync save/tombstone must serialize against the guarded fallback write");
+
+            releaseItem0.countDown();
+            assertTrue(syncCompleted.await(5, TimeUnit.SECONDS));
+            syncThread.join(5000);
 
             future.get(10, TimeUnit.SECONDS);
             VehiclePersistence.flushAsync();
 
             assertEquals("Newer Sync", realRepo.findLive("veh-fb-1").orElseThrow().getName());
             assertTrue(realRepo.findLive("veh-fb-2").isEmpty(), "Fallback must never resurrect tombstoned vehicle");
+            assertFalse(staleWritten.get(), "Stale or tombstoned fallback snapshots must never be written after sync updates");
         } finally {
             realRepo.close();
         }

@@ -314,11 +314,14 @@ public final class VehiclePersistence {
 		}
 		if (repository != null) {
 			try {
-				repository.runInTransaction(() -> {
-					for (ActiveVehicle vehicle : vehicles) {
-						results.put(vehicle, saveLiveResult(vehicle));
-					}
-				});
+				WriteTracker tracker = trackerFor(repository);
+				synchronized (tracker) {
+					repository.runInTransaction(() -> {
+						for (ActiveVehicle vehicle : vehicles) {
+							results.put(vehicle, saveLiveResult(vehicle));
+						}
+					});
+				}
 				return results;
 			} catch (RuntimeException ex) {
 				String message = ex.getMessage();

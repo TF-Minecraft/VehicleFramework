@@ -1179,6 +1179,10 @@ public class VehicleManager implements Listener{
 				if (notify != null) Texts.send(notify, "seat.mount-failed");
 				return;
 			}
+			Entity currentRider = riderId == null ? null : Bukkit.getEntity(riderId);
+			if (currentRider != null && isMountedElsewhere(currentRider, vehicle)) {
+				return;
+			}
 			Location loc = vehicle.getEntity().getLocation().clone();
 			if (!unload(vehicle, "after a rejected mount")) {
 				if (notify != null) Texts.send(notify, "seat.mount-failed");
