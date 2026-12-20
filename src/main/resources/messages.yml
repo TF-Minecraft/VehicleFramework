@@ -241,6 +241,7 @@ deletion:
   expired: { type: error, text: "That request is no longer valid. Use <accent>/vf findvehicles</accent> again." }
   unavailable: { type: error, text: "Could not verify this vehicle for deletion. Try <accent>/vf findvehicles</accent> again later." }
   protected: { type: error, text: "You can only delete your own personal vehicles." }
+  restricted: { type: error, text: "Only personal vehicles with verified ownership and no pending payments can be deleted." }
   occupied: { type: error, text: "Wait until all passengers and animals have left the vehicle." }
   cargo: { type: error, text: "Empty the vehicle and close its storage before deleting it." }
   linked: { type: error, text: "Disconnect the vehicle from its train or tow first." }

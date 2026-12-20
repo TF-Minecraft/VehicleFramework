@@ -114,10 +114,10 @@ class CommandAndOwnershipCoverageTest {
     @Test void ownershipMenuShowsTheVehicleIconInItsOwnSlot() {
         Inventory menu = inventory(27, null); ownership.ownershipGui(menu, player, vehicle, false);
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getType());
-        when(vehicle.getIcon()).thenReturn(new VehicleIcon(Material.COAL, null)); when(vehicle.getName()).thenReturn("Â§lÂ§eBiplane");
+        when(vehicle.getIcon()).thenReturn(new VehicleIcon(Material.COAL, null)); when(vehicle.getName()).thenReturn("§l§eBiplane");
         ownership.ownershipGui(menu, player, vehicle, false);
         assertEquals(Material.COAL, menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getType());
-        assertEquals("Â§lÂ§eBiplane", menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getItemMeta().getDisplayName());
+        assertEquals("§l§eBiplane", menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getItemMeta().getDisplayName());
         assertTrue(OwnershipGUIManager.groupAt(OwnershipGUIManager.VEHICLE_SLOT).isEmpty());
     }
 
