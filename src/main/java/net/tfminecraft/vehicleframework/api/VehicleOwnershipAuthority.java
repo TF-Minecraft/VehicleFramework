@@ -19,7 +19,7 @@ public interface VehicleOwnershipAuthority {
 		return false;
 	}
 
-	/** Called after a stored vehicle is permanently deleted without a live remove event. */
-	default void storedDeleted(String uuid) {
+	/** Called after permanent owner deletion, including vehicles without a live remove event. */
+	default void ownerDeleted(String uuid) {
 	}
 }

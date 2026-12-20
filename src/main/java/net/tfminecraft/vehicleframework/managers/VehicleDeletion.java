@@ -107,7 +107,7 @@ final class VehicleDeletion {
         if (Bukkit.getPluginManager().getPlugin(OwnershipActions.AUTHORITY_PLUGIN) != null) {
             authority = Bukkit.getServicesManager().load(VehicleOwnershipAuthority.class);
             if (authority == null || !authority.ready()) return "unavailable";
-            if (!authority.mayDelete(uuid, owner, player.getUniqueId())) return "protected";
+            if (!authority.mayDelete(uuid, owner, player.getUniqueId())) return "unavailable";
         }
         VehicleSnapshot state = live == null ? row : ActiveVehicleSnapshotFactory.fromLive(live).orElse(null);
         if (state == null || !row.getTypeId().equals(state.getTypeId())) return "unavailable";
@@ -129,7 +129,7 @@ final class VehicleDeletion {
                 + state.getX() + "," + state.getY() + "," + state.getZ());
         try {
             if (live != null) live.remove(VehicleRemoveReason.PLAYER_DESTROY);
-            else if (authority != null) authority.storedDeleted(uuid);
+            if (authority != null) authority.ownerDeleted(uuid);
         } catch (RuntimeException ex) {
             VFLogger.severe("Deletion committed but cleanup failed for " + uuid + ": " + ex);
             return "cleanup";

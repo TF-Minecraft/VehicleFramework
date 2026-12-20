@@ -114,10 +114,10 @@ class CommandAndOwnershipCoverageTest {
     @Test void ownershipMenuShowsTheVehicleIconInItsOwnSlot() {
         Inventory menu = inventory(27, null); ownership.ownershipGui(menu, player, vehicle, false);
         assertEquals(Material.GRAY_STAINED_GLASS_PANE, menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getType());
-        when(vehicle.getIcon()).thenReturn(new VehicleIcon(Material.COAL, null)); when(vehicle.getName()).thenReturn("§l§eBiplane");
+        when(vehicle.getIcon()).thenReturn(new VehicleIcon(Material.COAL, null)); when(vehicle.getName()).thenReturn("Â§lÂ§eBiplane");
         ownership.ownershipGui(menu, player, vehicle, false);
         assertEquals(Material.COAL, menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getType());
-        assertEquals("§l§eBiplane", menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getItemMeta().getDisplayName());
+        assertEquals("Â§lÂ§eBiplane", menu.getItem(OwnershipGUIManager.VEHICLE_SLOT).getItemMeta().getDisplayName());
         assertTrue(OwnershipGUIManager.groupAt(OwnershipGUIManager.VEHICLE_SLOT).isEmpty());
     }
 
@@ -209,7 +209,7 @@ class CommandAndOwnershipCoverageTest {
         deletion.handle(player, "player_Alex", answer, vehicles);
         deletion.handle(player, "player_Alex", answer, vehicles);
         verify(db).deleteOwned(row);
-        verify(authority).storedDeleted("vehicle-id");
+        verify(authority).ownerDeleted("vehicle-id");
         verify(vehicles.getSpawnManager()).dequeue("vehicle-id");
         Said.times(1, player, "Permanently deleted Cart");
     }
