@@ -242,13 +242,13 @@ class CommandAndOwnershipCoverageTest {
     }
 
     @Test void cargoAndLinksBlockEvenWhenTheItemCannotBeDecoded() {
-        assertEquals("cargo", VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{\"items\":[[0,\"bad\"]]}}")));
-        assertEquals("linked", VehicleDeletion.payloadBlock(cart(",\"parent\":\"other\"")));
-        assertEquals("tape", VehicleDeletion.payloadBlock(cart(",\"throttleTape\":{}")));
+        assertEquals("deletion.cargo", VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{\"items\":[[0,\"bad\"]]}}")));
+        assertEquals("deletion.linked", VehicleDeletion.payloadBlock(cart(",\"parent\":\"other\"")));
+        assertEquals("deletion.tape", VehicleDeletion.payloadBlock(cart(",\"throttleTape\":{}")));
         assertNull(VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{\"items\":[]}}")));
         when(vehicle.hasParent()).thenReturn(true);
         when(vehicle.getSeatHandler()).thenReturn(mock(net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.class));
-        assertEquals("linked", VehicleDeletion.liveBlock(vehicle));
+        assertEquals("deletion.linked", VehicleDeletion.liveBlock(vehicle));
     }
 
     @Test void ownedVehicleListShowsLoadedCoordinatesAndUnknownStoredLocations() {
