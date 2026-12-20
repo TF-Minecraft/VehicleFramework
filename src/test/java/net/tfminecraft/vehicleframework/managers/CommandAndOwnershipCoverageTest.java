@@ -177,6 +177,7 @@ class CommandAndOwnershipCoverageTest {
         var db = mock(VehiclePersistence.class);
         keep(mockStatic(VehiclePersistence.class)).when(VehiclePersistence::current).thenReturn(db);
         when(db.findLive("vehicle-id")).thenReturn(Optional.of(row));
+        when(db.repository()).thenReturn(mock(net.tfminecraft.vehicleframework.database.VehicleRepository.class));
         when(vehicles.getSpawnManager()).thenReturn(mock(SpawnManager.class));
         return db;
     }
@@ -203,12 +204,12 @@ class CommandAndOwnershipCoverageTest {
         when(authority.ready()).thenReturn(false);
         deletion.handle(player, "player_Alex", answer, vehicles);
         when(authority.ready()).thenReturn(true);
-        verify(db, never()).deleteOwned(any());
+        verify(db, never()).deleteOwned(any(), anyBoolean());
         answer[2] = ask(deletion, "confirm");
-        when(db.deleteOwned(row)).thenReturn(true);
+        when(db.deleteOwned(row, true)).thenReturn(true);
         deletion.handle(player, "player_Alex", answer, vehicles);
         deletion.handle(player, "player_Alex", answer, vehicles);
-        verify(db).deleteOwned(row);
+        verify(db).deleteOwned(row, true);
         verify(authority).ownerDeleted("vehicle-id");
         verify(vehicles.getSpawnManager()).dequeue("vehicle-id");
         Said.times(1, player, "Permanently deleted Cart");
@@ -231,11 +232,11 @@ class CommandAndOwnershipCoverageTest {
         when(seats.hasPassengers()).thenReturn(true);
         deletion.handle(player, "player_Alex", answer, vehicles);
         when(seats.hasPassengers()).thenReturn(false);
-        verify(db, never()).deleteOwned(any());
+        verify(db, never()).deleteOwned(any(), anyBoolean());
         answer[2] = ask(deletion, "confirm");
         deletion.handle(player, "player_Alex", answer, vehicles);
         verify(vehicle, never()).remove(VehicleRemoveReason.PLAYER_DESTROY);
-        when(db.deleteOwned(row)).thenReturn(true);
+        when(db.deleteOwned(row, false)).thenReturn(true);
         answer[2] = ask(deletion, "confirm");
         deletion.handle(player, "player_Alex", answer, vehicles);
         verify(vehicle).remove(VehicleRemoveReason.PLAYER_DESTROY);
@@ -251,10 +252,44 @@ class CommandAndOwnershipCoverageTest {
         assertEquals("deletion.linked", VehicleDeletion.liveBlock(vehicle));
     }
 
+    @Test void cleanupRetriesOnlyAcknowledgeSuccessfulCallbacks() {
+        var repo = mock(net.tfminecraft.vehicleframework.database.VehicleRepository.class);
+        var authority = mock(VehicleOwnershipAuthority.class);
+        bukkit.when(Bukkit::getLogger).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        when(services.load(VehicleOwnershipAuthority.class)).thenReturn(authority);
+        when(authority.ready()).thenReturn(true);
+        when(repo.pendingOwnerCleanup()).thenThrow(new IllegalStateException()).thenReturn(List.of("a", "b"));
+        doThrow(new IllegalStateException()).when(authority).ownerDeleted("a");
+        VehicleDeletion.retryCleanup(repo);
+        VehicleDeletion.retryCleanup(repo);
+        verify(repo, never()).ownerCleanupDone("a");
+        verify(repo).ownerCleanupDone("b");
+    }
+
+    @Test void changedTemplatesAndNewerStoredSchemasBlockLiveDeletion() {
+        var saved = cart(",\"containers\":{\"box\":{\"id\":\"box\",\"items\":[[0,\"cargo\"]]}}");
+        var live = cart("");
+        assertTrue(VehicleDeletion.hiddenCargo(saved, live));
+        assertFalse(VehicleDeletion.hiddenCargo(saved, cart(",\"containers\":{\"box\":{\"items\":[]}}")));
+        var db = storedCart(saved);
+        when(vehicles.getByUUID("vehicle-id")).thenReturn(vehicle);
+        when(vehicle.getSeatHandler()).thenReturn(mock(net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.class));
+        keep(mockStatic(ActiveVehicleSnapshotFactory.class)).when(() -> ActiveVehicleSnapshotFactory.fromLive(vehicle))
+                .thenReturn(Optional.of(live));
+        assertTrue(run(player, "findvehicles", "delete", "vehicle-id"));
+        Said.times(1, player, "Empty the vehicle");
+        var future = spy(live);
+        when(future.getSchemaVersion()).thenReturn(Integer.MAX_VALUE);
+        when(db.findLive("vehicle-id")).thenReturn(Optional.of(future));
+        assertTrue(run(player, "findvehicles", "delete", "vehicle-id"));
+        Said.times(1, player, "Could not verify");
+        verify(db, never()).deleteOwned(any(), anyBoolean());
+    }
+
     @Test void legacyAuthorityCannotAuthorizeDeletion() {
         VehicleOwnershipAuthority legacy = new VehicleOwnershipAuthority() {};
         assertFalse(legacy.mayDelete("v", "player_Alex", UUID.randomUUID()));
-        assertDoesNotThrow(() -> legacy.ownerDeleted("v"));
+        assertThrows(UnsupportedOperationException.class, () -> legacy.ownerDeleted("v"));
     }
 
     @Test void deletionFailsClosedOnBrokenPayloadOrCleanup() {
@@ -273,9 +308,9 @@ class CommandAndOwnershipCoverageTest {
         when(db.findLive("vehicle-id")).thenReturn(Optional.of(cart(",\"containers\":{\"box\":{}}")));
         deletion.handle(player, "player_Alex", ask, vehicles);
         Said.times(1, player, "Could not verify");
-        verify(db, never()).deleteOwned(any());
+        verify(db, never()).deleteOwned(any(), anyBoolean());
         when(db.findLive("vehicle-id")).thenReturn(Optional.of(row));
-        when(db.deleteOwned(row)).thenReturn(true);
+        when(db.deleteOwned(row, true)).thenReturn(true);
         doThrow(new IllegalStateException("test")).when(authority).ownerDeleted("vehicle-id");
         String token = ask(deletion, "confirm");
         deletion.handle(player, "player_Alex", new String[]{"findvehicles", "confirm", token}, vehicles);
@@ -299,10 +334,11 @@ class CommandAndOwnershipCoverageTest {
         var frame = body.frame();
         var centre = new Location(world, 2, 64, 3);
         when(live.getEntity().getLocation()).thenReturn(centre);
-        when(world.getNearbyPlayers(centre, 16.0)).thenReturn(List.of(player));
-        when(body.getDeck().carries(frame, 2, 64, 3)).thenReturn(true);
+        when(world.getPlayers()).thenReturn(List.of(player));
+        when(player.getLocation()).thenReturn(new Location(world, 2, 64, 21));
+        when(body.getDeck().carries(frame, 2, 64, 21)).thenReturn(true);
         assertEquals("deletion.occupied", VehicleDeletion.liveBlock(live));
-        when(body.getDeck().carries(frame, 2, 64, 3)).thenReturn(false);
+        when(body.getDeck().carries(frame, 2, 64, 21)).thenReturn(false);
         assertNull(VehicleDeletion.liveBlock(live));
     }
 

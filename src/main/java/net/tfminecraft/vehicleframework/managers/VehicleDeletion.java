@@ -110,7 +110,9 @@ final class VehicleDeletion {
             if (!authority.mayDelete(uuid, owner, player.getUniqueId())) return "deletion.restricted";
         }
         VehicleSnapshot state = live == null ? row : ActiveVehicleSnapshotFactory.fromLive(live).orElse(null);
-        if (state == null || !row.getTypeId().equals(state.getTypeId())) return "deletion.unavailable";
+        if (row.getSchemaVersion() > VehicleRepository.SCHEMA_VERSION
+                || state == null || !row.getTypeId().equals(state.getTypeId())) return "deletion.unavailable";
+        if (live != null && hiddenCargo(row, state)) return "deletion.cargo";
         String blocked = payloadBlock(state);
         if (blocked != null) return blocked;
         Component name = Texts.name(state.getName());
@@ -123,7 +125,7 @@ final class VehicleDeletion {
                     "cancel", Texts.chatButton("cancel", COMMAND + "cancel " + token));
             return null;
         }
-        if (!persistence.deleteOwned(row)) return "deletion.unavailable";
+        if (!persistence.deleteOwned(row, authority != null)) return "deletion.unavailable";
         VFLogger.info("Owner deletion player=" + player.getUniqueId() + " owner=" + owner + " vehicle=" + uuid
                 + " type=" + state.getTypeId() + " at " + state.getWorld() + " "
                 + state.getX() + "," + state.getY() + "," + state.getZ());
@@ -131,7 +133,7 @@ final class VehicleDeletion {
             try {
                 if (live != null) live.remove(VehicleRemoveReason.PLAYER_DESTROY);
             } finally {
-                if (authority != null) authority.ownerDeleted(uuid);
+                if (authority != null) notifyDeletion(persistence.repository(), authority, uuid);
             }
         } catch (RuntimeException ex) {
             VFLogger.severe("Deletion committed but cleanup failed for " + uuid + ": " + ex);
@@ -141,6 +143,43 @@ final class VehicleDeletion {
         }
         Texts.send(player, "deletion.done", "vehicle", name);
         return null;
+    }
+
+    private static void notifyDeletion(VehicleRepository repository, VehicleOwnershipAuthority authority, String uuid) {
+        authority.ownerDeleted(uuid);
+        repository.ownerCleanupDone(uuid);
+    }
+
+    static void retryCleanup(VehicleRepository repository) {
+        if (repository == null) return;
+        try {
+            var pending = repository.pendingOwnerCleanup();
+            if (pending.isEmpty()) return;
+            var authority = Bukkit.getServicesManager().load(VehicleOwnershipAuthority.class);
+            if (authority == null || !authority.ready()) return;
+            for (String uuid : pending) {
+                try {
+                    notifyDeletion(repository, authority, uuid);
+                } catch (RuntimeException ex) {
+                    VFLogger.log("Owner cleanup still pending for " + uuid + ": " + ex);
+                }
+            }
+        } catch (RuntimeException ex) {
+            VFLogger.log("Cannot check pending owner cleanup: " + ex);
+        }
+    }
+
+    // A changed template can omit stored containers. For containers still loaded, live contents win.
+    static boolean hiddenCargo(VehicleSnapshot row, VehicleSnapshot live) {
+        var saved = JsonParser.parseString(row.getPayloadJson()).getAsJsonObject().getAsJsonObject("containers");
+        if (saved == null) return false;
+        var current = JsonParser.parseString(live.getPayloadJson()).getAsJsonObject().getAsJsonObject("containers");
+        for (var entry : saved.entrySet()) {
+            var box = entry.getValue().getAsJsonObject();
+            if (!box.getAsJsonArray("items").isEmpty()
+                    && (current == null || !current.has(box.get("id").getAsString()))) return true;
+        }
+        return false;
     }
 
     static String liveBlock(ActiveVehicle live) {

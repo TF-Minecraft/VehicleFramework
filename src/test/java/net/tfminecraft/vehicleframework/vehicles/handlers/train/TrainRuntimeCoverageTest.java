@@ -244,7 +244,14 @@ class TrainRuntimeCoverageTest {
             relative.when(() -> RelativeMove.send(eq(player), anyDouble(), anyDouble(), anyDouble(), anyFloat())).thenAnswer(call -> { moves.add(new double[]{call.getArgument(1), call.getArgument(2), call.getArgument(3)}); return true; });
             body.place(frame(0)); second.place(frame(0)); DeckRiders.tick(List.of(car.vehicle)); assertTrue(moves.isEmpty());
             body.place(frame(.5)); second.place(frame(.5)); DeckRiders.tick(List.of(car.vehicle, neighbour.vehicle)); assertEquals(1, moves.size()); assertArrayEquals(new double[]{.5, .2, 0}, moves.getFirst(), 1e-9);
+            when(world.getPlayers()).thenReturn(List.of(player));
             body.place(frame(1)); DeckRiders.tick(List.of(car.vehicle)); assertEquals(2, moves.size()); assertArrayEquals(new double[]{.5, 0, 0}, moves.getLast(), 1e-9);
+            body.place(frame(1.75));
+            body.settle();
+            assertFalse(body.getDeck().carries(body.frame(), 0, 65.8, 0));
+            assertTrue(DeckRiders.occupied(car.vehicle), "unconfirmed shifts keep a rider on the current deck");
+            body.place(frame(1));
+            body.settle();
             for (int i = 0; i < 42; i++) DeckRiders.tick(List.of());
             when(player.getLocation()).thenReturn(new Location(world, 1, 66, 0)); body.place(frame(1.5)); DeckRiders.tick(List.of(car.vehicle)); assertEquals(3, moves.size()); assertArrayEquals(new double[]{.5, 0, 0}, moves.getLast(), 1e-9);
             relative.when(() -> RelativeMove.send(eq(player), anyDouble(), anyDouble(), anyDouble(), anyFloat())).thenReturn(false);

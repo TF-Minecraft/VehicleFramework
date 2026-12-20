@@ -320,6 +320,7 @@ public class VehicleManager implements Listener{
 			@Override
 			public void run() {
 				runCleanup(System.currentTimeMillis());
+				VehicleDeletion.retryCleanup(VehicleFramework.getVehicleRepository());
 			}
 		}.runTaskTimer(VehicleFramework.plugin, 1200L, 1200L);
 	}

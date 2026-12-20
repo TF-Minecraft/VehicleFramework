@@ -69,11 +69,19 @@ public final class DeckRiders {
 		Deck.Frame frame = body.frame();
 		if (frame == null) return true;
 		Location centre = vehicle.getEntity().getLocation();
-		for (Player player : centre.getWorld().getNearbyPlayers(centre, REACH)) {
+		// Deletion is rare. Configurable decks and outstanding shifts have no fixed search radius.
+		for (Player player : centre.getWorld().getPlayers()) {
 			Location at = player.getLocation();
-			if (body.getDeck().carries(frame, at.getX(), at.getY(), at.getZ())) return true;
+			double[] predicted = clientPosition(player, at);
+			if (onDeck(body.getDeck(), frame, at, predicted)
+					|| onDeck(body.getDeck(), body.carried(), at, predicted)) return true;
 		}
 		return false;
+	}
+
+	private static boolean onDeck(Deck deck, Deck.Frame frame, Location at, double[] predicted) {
+		return frame != null && (deck.carries(frame, at.getX(), at.getY(), at.getZ())
+				|| deck.carries(frame, predicted[0], predicted[1], predicted[2]));
 	}
 
 	public static void tick(Collection<ActiveVehicle> vehicles) {

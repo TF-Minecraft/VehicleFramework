@@ -21,5 +21,6 @@ public interface VehicleOwnershipAuthority {
 
 	/** Called after permanent owner deletion, including vehicles without a live remove event. */
 	default void ownerDeleted(String uuid) {
+		throw new UnsupportedOperationException("Owner deletion cleanup is unavailable");
 	}
 }
