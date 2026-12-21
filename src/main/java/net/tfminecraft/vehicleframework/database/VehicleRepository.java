@@ -200,6 +200,10 @@ public final class VehicleRepository {
 				throw first;
 			}
 			VehicleRepository restored = open(liveFile);
+			// A restored snapshot predates unknown inventory deliveries. Never replay a payment
+			// or make a restored vehicle eligible for a second payout without reconciliation.
+			restored.database.executeUpdate("UPDATE construction_receipts SET state='review' "
+					+ "WHERE state IN ('pending','built')");
 			try {
 				net.tfminecraft.vehicleframework.VFLogger.log(
 						"Restored vehicles.db from backup " + backup.getName());
@@ -425,7 +429,7 @@ public final class VehicleRepository {
 
 	public List<Refund> refunds(String owner) {
 		return queryList("SELECT uuid,materials,state FROM construction_receipts WHERE beneficiary=? COLLATE NOCASE "
-				+ "AND state IN ('pending','delivering') ORDER BY rowid",
+				+ "AND state IN ('pending','delivering','review') ORDER BY rowid",
 				rs -> new Refund(rs.getString(1), rs.getString(2), rs.getString(3)), owner);
 	}
 

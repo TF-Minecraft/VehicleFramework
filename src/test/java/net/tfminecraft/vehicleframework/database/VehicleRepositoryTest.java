@@ -193,6 +193,7 @@ class VehicleRepositoryTest {
 		VehicleRepository repository = VehicleRepository.open(dbFile);
 		try {
 			assertTrue(repository.saveLive(snapshot("u1", "world", 1, 2, 1)));
+			repository.recordBuild("u1", "windrider", java.util.Map.of("v.oak_log", 16));
 			assertTrue(repository.vacuumIntoBackup(backups));
 			List<File> snapshots = VehicleSqliteBackup.listSnapshots(backups);
 			assertEquals(1, snapshots.size());
@@ -276,6 +277,7 @@ class VehicleRepositoryTest {
 		VehicleRepository repository = VehicleRepository.open(live);
 		try {
 			assertTrue(repository.saveLive(snapshot("u1", "world", 1, 2, 1)));
+			repository.recordBuild("u1", "windrider", java.util.Map.of("v.oak_log", 16));
 			assertTrue(repository.vacuumIntoBackup(backups));
 		} finally {
 			repository.close();
@@ -283,6 +285,7 @@ class VehicleRepositoryTest {
 		Files.writeString(live.toPath(), "this is not a sqlite database");
 		VehicleRepository restored = VehicleRepository.openWithRestore(live, backups);
 		try {
+			org.junit.jupiter.api.Assertions.assertNull(restored.receipt("u1", "windrider"));
 			assertTrue(restored.findLive("u1").isPresent());
 			assertTrue(restored.findLive("u1").orElseThrow().getPayloadJson().contains("horse_cart"));
 			assertTrue(restored.hasLiveInChunk("world", 1, 2));
