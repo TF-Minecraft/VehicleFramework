@@ -31,7 +31,7 @@ import net.tfminecraft.vehicleframework.vehicles.handlers.train.DeckRiders;
 /** Synchronous player commands. A list click only opens a prompt, never authorizes removal. */
 final class VehicleDeletion {
     private static final String COMMAND = "/vf findvehicles ";
-    private record Request(String owner, String uuid, String token, long started) {}
+    private record Request(String owner, String uuid, String token, long started, String receipt) {}
     private final Map<Player, Request> pending = new WeakHashMap<>();
     private final LongSupplier clock;
 
@@ -81,7 +81,7 @@ final class VehicleDeletion {
         }
         String result;
         try {
-            result = process(player, owner, uuid, manager, confirm);
+            result = process(player, owner, uuid, manager, confirm ? request : null);
         } catch (RuntimeException ex) {
             VFLogger.log("Owner deletion check failed for " + uuid + ": " + ex);
             result = "deletion.unavailable";
@@ -89,7 +89,7 @@ final class VehicleDeletion {
         if (result != null) Texts.send(player, result);
     }
 
-    private String process(Player player, String owner, String uuid, VehicleManager manager, boolean confirm) {
+    private String process(Player player, String owner, String uuid, VehicleManager manager, Request confirmation) {
         if (!VehicleOwners.isPersonalOwner(owner)) return "deletion.protected";
         VehiclePersistence persistence = VehiclePersistence.current();
         if (persistence == null) return "deletion.unavailable";
@@ -116,16 +116,27 @@ final class VehicleDeletion {
         String blocked = payloadBlock(state);
         if (blocked != null) return blocked;
         Component name = Texts.name(state.getName());
-        if (!confirm) {
+        String receipt = persistence.repository().receipt(uuid, row.getTypeId());
+        if (receipt != null) {
+            var definition = net.tfminecraft.vehicleframework.loaders.VehicleLoader.getByString(row.getTypeId());
+            if (definition == null || !definition.isCivilian() || !definition.getWeapons().isEmpty()
+                    || authority == null || !authority.mayDismantle(uuid, owner, player.getUniqueId(), row.getTypeId())
+                    || (live != null && (live.recentlyDamaged() || live.isOnFire()))) return "deletion.restricted";
+        }
+        if (confirmation == null) {
             String token = UUID.randomUUID().toString();
-            pending.put(player, new Request(owner, uuid, token, clock.getAsLong()));
-            Texts.send(player, "deletion.ask",
+            pending.put(player, new Request(owner, uuid, token, clock.getAsLong(), receipt));
+            Texts.send(player, receipt == null ? "deletion.ask" : "deletion.dismantle",
+                    "materials", receipt == null ? "" : ConstructionRefunds.describe(receipt),
                     "vehicle", location(name, state.getWorld(), state.getX(), state.getY(), state.getZ()),
                     "confirm", Texts.chatButton("confirm", COMMAND + "confirm " + token),
                     "cancel", Texts.chatButton("cancel", COMMAND + "cancel " + token));
             return null;
         }
-        if (!persistence.deleteOwned(row, authority != null)) return "deletion.unavailable";
+        if (!java.util.Objects.equals(confirmation.receipt(), receipt)) return "deletion.expired";
+        boolean removed = receipt == null ? persistence.deleteOwned(row, authority != null)
+                : persistence.deleteOwned(row, true, receipt);
+        if (!removed) return "deletion.unavailable";
         VFLogger.info("Owner deletion player=" + player.getUniqueId() + " owner=" + owner + " vehicle=" + uuid
                 + " type=" + state.getTypeId() + " at " + state.getWorld() + " "
                 + state.getX() + "," + state.getY() + "," + state.getZ());
@@ -142,6 +153,7 @@ final class VehicleDeletion {
             manager.getSpawnManager().dequeue(uuid);
         }
         Texts.send(player, "deletion.done", "vehicle", name);
+        if (receipt != null) ConstructionRefunds.collect(player, owner);
         return null;
     }
 

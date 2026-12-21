@@ -690,4 +690,55 @@ class CommandAndOwnershipCoverageTest {
         assertEquals(List.of("list"), tabs.onTabComplete(console, command, "vf", new String[]{"server", ""}));
     }
 
+
+    @Test void confirmedReceiptPaysOnlyTheRegisteredOwnerAndRetriesWhenFull() {
+        var row = cart("");
+        var db = storedCart(row);
+        var repo = db.repository();
+        var authority = mock(VehicleOwnershipAuthority.class);
+        when(plugins.getPlugin("SimpleFactions")).thenReturn(plugin);
+        when(services.load(VehicleOwnershipAuthority.class)).thenReturn(authority);
+        when(authority.ready()).thenReturn(true);
+        when(authority.mayDelete("vehicle-id", "player_Alex", player.getUniqueId())).thenReturn(true);
+        var receipt = "{\"v.oak_log\":16,\"v.lantern\":2}";
+        when(repo.receipt("vehicle-id", "cart")).thenReturn(receipt);
+        var definition = mock(Vehicle.class);
+        VehicleLoader.get().put("cart", definition);
+        when(definition.isCivilian()).thenReturn(true);
+        var deletion = new VehicleDeletion();
+        String[] request = {"findvehicles", "delete", "vehicle-id"};
+        deletion.handle(player, "player_Alex", request, vehicles);
+        verify(db, never()).deleteOwned(any(), anyBoolean(), anyString());
+        when(authority.mayDismantle("vehicle-id", "player_Alex", player.getUniqueId(), "cart")).thenReturn(true);
+        String[] answer = {"findvehicles", "confirm", ask(deletion, "confirm")};
+        assertTrue(Said.messages(player).getLast().plain().contains("16 oak log"));
+        when(repo.receipt("vehicle-id", "cart")).thenReturn(null);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        verify(db, never()).deleteOwned(any(), anyBoolean());
+        when(repo.receipt("vehicle-id", "cart")).thenReturn(receipt);
+        answer[2] = ask(deletion, "confirm");
+        when(db.deleteOwned(row, true, receipt)).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
+        var claim = new net.tfminecraft.vehicleframework.database.VehicleRepository.Refund("vehicle-id", receipt, "pending");
+        when(repo.refunds("player_Alex")).thenReturn(List.of(claim));
+        when(player.getInventory().getStorageContents()).thenReturn(new ItemStack[1]);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        verify(repo, never()).beginDelivery(anyString(), anyString());
+        when(player.getInventory().getStorageContents()).thenAnswer(call -> new ItemStack[]{new ItemStack(Material.STONE), null, null});
+        when(repo.beginDelivery("vehicle-id", "player_Alex")).thenReturn(true, false);
+        ConstructionRefunds.collect(player, "player_Alex");
+        ConstructionRefunds.collect(player, "player_Alex");
+        verify(player.getInventory()).setStorageContents(any());
+        verify(player).saveData();
+        verify(repo).finishDelivery("vehicle-id");
+        ConstructionRefunds.deliver(player, "player_Alex", repo,
+                new net.tfminecraft.vehicleframework.database.VehicleRepository.Refund("vehicle-id", receipt, "delivering"));
+        when(repo.refunds("player_Alex")).thenThrow(new IllegalStateException());
+        ConstructionRefunds.collect(player, "player_Alex");
+        assertThrows(IllegalArgumentException.class, () -> ConstructionRefunds.parse("{}"));
+        assertThrows(IllegalArgumentException.class, () -> ConstructionRefunds.parse("{\"v.diamond\":1}"));
+        assertThrows(IllegalArgumentException.class, () -> ConstructionRefunds.parse("{\"v.oak_log\":65}"));
+        assertFalse(mock(VehicleOwnershipAuthority.class, CALLS_REAL_METHODS).mayDismantle("x","y",null,"cart"));
+        assertFalse(mock(ActiveVehicle.class, CALLS_REAL_METHODS).recentlyDamaged());
+    }
 }

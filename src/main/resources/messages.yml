@@ -234,6 +234,10 @@ ownership:
 
 # /vf for everyone.
 deletion:
+  dismantle: { type: confirm, text: "Dismantle {vehicle} for <accent>{materials}</accent>? Fuel and ammunition will be lost. You have 30 seconds. {confirm} {cancel}" }
+  space: { type: info, text: "Your materials are saved. Free {slots} inventory slots and run <accent>/vf findvehicles</accent> to collect them." }
+  refunded: { type: reward, text: "Recovered <accent>{materials}</accent>." }
+  review: { type: error, text: "Your vehicle refund needs a staff check. Please contact staff before trying again." }
   row: { type: list, text: "{vehicle} {delete}" }
   hint: { type: tip, text: "Lost a vehicle? Use <accent>/vf findvehicles</accent> to locate it or permanently delete it from anywhere." }
   delete: { type: info, text: "<error>[Delete]</error>" }

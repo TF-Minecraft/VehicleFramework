@@ -731,9 +731,16 @@ public class ActiveVehicle {
 		sb.removeScoreboard(p);
 	}
 	//Damage
+	private long lastDamage;
+
+	public boolean recentlyDamaged() {
+		return System.currentTimeMillis() - lastDamage < 30_000L;
+	}
+
 	public void damage(String cause, double a) {
 		if(cause.equalsIgnoreCase("suffocation")) return;
 		stateHandler.resetParkedRest();
+		lastDamage = System.currentTimeMillis();
 		weaponHandler.damage(cause, a);
 		componentHandler.damage(cause, a);
 		updateBoard();
