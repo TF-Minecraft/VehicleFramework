@@ -385,10 +385,16 @@ public final class VehiclePersistence {
 
 	/** Serialize with checkpoints. A failed deletion must not invalidate a pending save. */
 	public boolean deleteOwned(VehicleSnapshot row, boolean notifyOwnerService) {
+		return deleteOwned(row, notifyOwnerService, null);
+	}
+
+	public boolean deleteOwned(VehicleSnapshot row, boolean notifyOwnerService, String refund) {
 		try {
 			WriteTracker tracker = trackerFor(repository);
 			synchronized (tracker) {
-				if (!repository.deleteOwned(row, notifyOwnerService)) return false;
+				boolean deleted = refund == null ? repository.deleteOwned(row, notifyOwnerService)
+						: repository.deleteOwned(row, notifyOwnerService, refund);
+				if (!deleted) return false;
 				tracker.recordTombstone(row.getUuid());
 				return true;
 			}

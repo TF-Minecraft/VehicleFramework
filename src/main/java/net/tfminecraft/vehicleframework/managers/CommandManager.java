@@ -83,6 +83,7 @@ public class CommandManager implements Listener, CommandExecutor{
 					deletion.handle(p, owner.get(), args, VehicleFramework.getVehicleManager());
 					return true;
 				}
+				ConstructionRefunds.collect(p, owner.get());
 				List<OwnedVehicleSummary> owned =
 						VehicleFramework.getVehicleManager().listOwnedVehicles(owner.get());
 				if(owned.isEmpty()) {

@@ -35,6 +35,10 @@ public class IncompleteVehicle {
 	private boolean whitelisted = false;
 	private List<String> whitelist = new ArrayList<>();
 	private ConsistData consist = ConsistData.unbound();
+	private long lastDamage;
+	public long getLastDamage() { return lastDamage; }
+	public void setLastDamage(long timestamp) { lastDamage = timestamp; }
+
 	private ThrottleTape throttleTape;
 	private int[] tapeClock = {-1, 0};
 	private JSONObject locomotiveOverdrive;

@@ -105,6 +105,7 @@ public final class ActiveVehicleSnapshotFactory {
 	private static String encodePayload(ActiveVehicle v) {
 		JSONObject vehicleData = new JSONObject();
 		vehicleData.put("id", v.getId());
+		vehicleData.put("lastDamage", v.getLastDamage());
 		vehicleData.put("name", v.getName());
 		vehicleData.put("yaw", (double) v.getEntity().getLocation().getYaw());
 		vehicleData.put("skin", v.getSkinHandler().getSavedSkinId());

@@ -410,6 +410,7 @@ public class ActiveVehicle {
 	}
 
 	private void loadIncomplete(IncompleteVehicle inc) {
+		lastDamage = inc.getLastDamage();
 		if (inc.getUUID() != null && !inc.getUUID().isBlank()) {
 			uuid = inc.getUUID();
 		}
@@ -731,9 +732,22 @@ public class ActiveVehicle {
 		sb.removeScoreboard(p);
 	}
 	//Damage
+	private long lastDamage;
+
+	public long getLastDamage() { return lastDamage; }
+
+	public boolean recentlyDamaged() {
+		return recentlyDamaged(lastDamage);
+	}
+
+	public static boolean recentlyDamaged(long timestamp) {
+		return timestamp > System.currentTimeMillis() - 30_000L;
+	}
+
 	public void damage(String cause, double a) {
 		if(cause.equalsIgnoreCase("suffocation")) return;
 		stateHandler.resetParkedRest();
+		lastDamage = System.currentTimeMillis();
 		weaponHandler.damage(cause, a);
 		componentHandler.damage(cause, a);
 		updateBoard();

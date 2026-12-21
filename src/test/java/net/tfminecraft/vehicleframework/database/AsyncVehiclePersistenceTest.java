@@ -313,4 +313,40 @@ class AsyncVehiclePersistenceTest {
                 false,
                 System.currentTimeMillis());
     }
+
+    @Test void receiptAndTombstoneCommitTogetherAndCannotPayTwice() throws Exception {
+        File file = tempDir.resolve("refund.db").toFile();
+        VehicleRepository repo = VehicleRepository.open(file);
+        try {
+            var persistence = new VehiclePersistence(repo);
+            var paid = java.util.Map.of("v.oak_log", 16);
+            repo.recordBuild("car", "horse_cart", paid);
+            assertNull(repo.receipt("car", "horse_cart"));
+            repo.recordBuild("car", "small_car", paid);
+            repo.recordBuild("car", "small_car", paid);
+            var db = repo;
+            assertThrows(IllegalStateException.class, () -> db.recordBuild("car", "small_car", java.util.Map.of("v.stick", 2)));
+            assertTrue(persistence.saveLive(snapshot("car", "Car", 0)));
+            var row = persistence.findLive("car").orElseThrow();
+            assertFalse(persistence.deleteOwned(row, true, "wrong"));
+            assertTrue(repo.findLive("car").isPresent());
+            assertTrue(repo.refunds(row.getOwner()).isEmpty());
+            assertTrue(persistence.deleteOwned(row, true, repo.receipt("car", "small_car")));
+        } finally {
+            repo.close();
+        }
+        repo = VehicleRepository.open(file);
+        try {
+            assertTrue(repo.refunds("player_other").isEmpty());
+            assertEquals("pending", repo.refunds("player_TEST").getFirst().state());
+            assertFalse(repo.beginDelivery("car", "player_other"));
+            assertTrue(repo.beginDelivery("car", "Player_Test"));
+            assertFalse(repo.beginDelivery("car", "player_test"));
+            assertEquals("delivering", repo.refunds("player_TEST").getFirst().state());
+            repo.finishDelivery("car");
+            assertTrue(repo.refunds("player_test").isEmpty());
+        } finally {
+            repo.close();
+        }
+    }
 }

@@ -200,6 +200,10 @@ public final class VehicleRepository {
 				throw first;
 			}
 			VehicleRepository restored = open(liveFile);
+			// A restored snapshot predates unknown inventory deliveries. Never replay a payment
+			// or make a restored vehicle eligible for a second payout without reconciliation.
+			restored.database.executeUpdate("UPDATE construction_receipts SET state='review' "
+					+ "WHERE state IN ('pending','built')");
 			try {
 				net.tfminecraft.vehicleframework.VFLogger.log(
 						"Restored vehicles.db from backup " + backup.getName());
@@ -226,6 +230,12 @@ public final class VehicleRepository {
 		database.execute("PRAGMA busy_timeout=5000");
 		database.execute(CREATE_METADATA);
 		database.execute(CREATE_VEHICLES);
+		database.execute("""
+				CREATE TABLE IF NOT EXISTS construction_receipts (
+					uuid TEXT PRIMARY KEY, type TEXT NOT NULL, materials TEXT NOT NULL,
+					state TEXT NOT NULL DEFAULT 'built', beneficiary TEXT
+				)
+				""");
 		database.execute("CREATE TABLE IF NOT EXISTS pending_owner_cleanup (uuid TEXT PRIMARY KEY, revision INTEGER NOT NULL)");
 		addColumnIfMissing("name", "TEXT NOT NULL DEFAULT ''");
 		addColumnIfMissing("owner", "TEXT NOT NULL DEFAULT 'none'");
@@ -401,14 +411,55 @@ public final class VehicleRepository {
 		return updated;
 	}
 
+	/** VFBuilders calls this before assigning ownership. Retrying a checkpoint cannot replace a receipt. */
+	public void recordBuild(String uuid, String type, Map<String, Integer> inputs) {
+		if (!List.of("wooden_cart", "small_car", "windrider", "scout", "karve").contains(type)) return;
+		String materials = new com.google.gson.Gson().toJson(new java.util.TreeMap<>(inputs));
+		database.executeUpdate("INSERT INTO construction_receipts(uuid,type,materials) VALUES (?,?,?) "
+				+ "ON CONFLICT(uuid) DO NOTHING", uuid, type, materials);
+		if (!materials.equals(receipt(uuid, type))) throw new IllegalStateException("Conflicting build receipt " + uuid);
+	}
+
+	public String receipt(String uuid, String type) {
+		return queryList("SELECT materials FROM construction_receipts WHERE uuid=? AND type=? AND state='built'",
+				rs -> rs.getString(1), uuid, type).stream().findFirst().orElse(null);
+	}
+
+	public record Refund(String uuid, String materials, String state) {}
+
+	public List<Refund> refunds(String owner) {
+		return queryList("SELECT uuid,materials,state FROM construction_receipts WHERE beneficiary=? COLLATE NOCASE "
+				+ "AND state IN ('pending','delivering','review') ORDER BY rowid",
+				rs -> new Refund(rs.getString(1), rs.getString(2), rs.getString(3)), owner);
+	}
+
+	public boolean beginDelivery(String uuid, String owner) {
+		return database.executeUpdate("UPDATE construction_receipts SET state='delivering' "
+				+ "WHERE uuid=? AND beneficiary=? COLLATE NOCASE AND state='pending'", uuid, owner) == 1;
+	}
+
+	public void finishDelivery(String uuid) {
+		database.executeUpdate("UPDATE construction_receipts SET state='paid' WHERE uuid=? AND state='delivering'", uuid);
+	}
+
 	/** Compare against the exact row inspected by the player deletion checks. */
 	boolean deleteOwned(VehicleSnapshot row, boolean notifyOwnerService) {
+		return deleteOwned(row, notifyOwnerService, null);
+	}
+
+	boolean deleteOwned(VehicleSnapshot row, boolean notifyOwnerService, String refund) {
 		boolean[] changed = {false};
 		runInTransaction(() -> {
 			changed[0] = database.executeUpdate(TOMBSTONE_LIVE
 					+ " AND owner = ? AND revision = ? AND payload_json = ? AND schema_version = ?",
 					System.currentTimeMillis(), row.getUuid(), row.getOwner(), row.getRevision(),
 					row.getPayloadJson(), row.getSchemaVersion()) == 1;
+			if (changed[0] && refund != null && database.executeUpdate(
+					"UPDATE construction_receipts SET state='pending', beneficiary=? "
+					+ "WHERE uuid=? AND type=? AND materials=? AND state='built'",
+					row.getOwner(), row.getUuid(), row.getTypeId(), refund) != 1) {
+				throw new IllegalStateException("Receipt changed during deletion");
+			}
 			if (changed[0] && notifyOwnerService) {
 				database.executeUpdate("INSERT OR REPLACE INTO pending_owner_cleanup(uuid, revision) VALUES (?, ?)",
 						row.getUuid(), row.getRevision() + 1);

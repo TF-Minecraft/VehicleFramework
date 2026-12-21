@@ -227,6 +227,7 @@ class ActiveVehicleTest {
         behaviour = handler -> when(handler.isTrain()).thenReturn(true);
         IncompleteVehicle saved = mock(IncompleteVehicle.class);
         when(saved.getUUID()).thenReturn("train");
+        when(saved.getLastDamage()).thenReturn(1234567890123L);
         when(saved.getThrottle()).thenReturn(12);
         when(saved.getGear()).thenReturn(3);
         net.tfminecraft.vehicleframework.tracks.ThrottleTape tape = new net.tfminecraft.vehicleframework.tracks.ThrottleTape("line");
@@ -238,6 +239,7 @@ class ActiveVehicleTest {
         when(rotation.getZ()).thenReturn(3f); when(rotation.getW()).thenReturn(4f);
         when(saved.getRotations()).thenReturn(List.of(rotation));
         ActiveVehicle v = create(saved);
+        assertEquals(1234567890123L, v.getLastDamage());
         verify(engine).setStarted(true);
         verify(engine).setCurrentGear(3);
         verify(engine.getGear().getThrottle()).setThrottle(12);
@@ -315,6 +317,7 @@ class ActiveVehicleTest {
         verify(v.getComponentHandler(), never()).damage(anyString(), anyDouble());
         verify(v.getStateHandler(), never()).resetParkedRest();
         v.damage("fire", 8);
+        assertTrue(v.recentlyDamaged());
         verify(v.getStateHandler()).resetParkedRest();
         verify(v.getComponentHandler()).damage("fire", 8);
         verify(v.getWeaponHandler()).damage("fire", 8);
