@@ -710,6 +710,14 @@ class CommandAndOwnershipCoverageTest {
         deletion.handle(player, "player_Alex", request, vehicles);
         verify(db, never()).deleteOwned(any(), anyBoolean(), anyString());
         when(authority.mayDismantle("vehicle-id", "player_Alex", player.getUniqueId(), "cart")).thenReturn(true);
+        when(repo.receipt("vehicle-id", "cart")).thenReturn("{\"v.diamond\":1}");
+        ask(deletion, "confirm");
+        assertTrue(Said.messages(player).getLast().plain().contains("No refund"));
+        when(repo.receipt("vehicle-id", "cart")).thenReturn(receipt);
+        when(definition.isCivilian()).thenReturn(false);
+        ask(deletion, "confirm");
+        assertTrue(Said.messages(player).getLast().plain().contains("No refund"));
+        when(definition.isCivilian()).thenReturn(true);
         String[] answer = {"findvehicles", "confirm", ask(deletion, "confirm")};
         assertTrue(Said.messages(player).getLast().plain().contains("16 oak log"));
         when(repo.receipt("vehicle-id", "cart")).thenReturn(null);

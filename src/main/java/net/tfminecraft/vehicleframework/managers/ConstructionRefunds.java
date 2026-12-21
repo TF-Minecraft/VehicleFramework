@@ -35,6 +35,15 @@ final class ConstructionRefunds {
         return items;
     }
 
+    static boolean supported(String receipt) {
+        try {
+            parse(receipt);
+            return true;
+        } catch (RuntimeException unsupported) {
+            return false;
+        }
+    }
+
     static String describe(String receipt) {
         var description = new StringJoiner(", ");
         for (var item : parse(receipt)) {
