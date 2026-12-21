@@ -424,14 +424,14 @@ public final class VehicleRepository {
 	public record Refund(String uuid, String materials, String state) {}
 
 	public List<Refund> refunds(String owner) {
-		return queryList("SELECT uuid,materials,state FROM construction_receipts WHERE beneficiary=? "
+		return queryList("SELECT uuid,materials,state FROM construction_receipts WHERE beneficiary=? COLLATE NOCASE "
 				+ "AND state IN ('pending','delivering') ORDER BY rowid",
 				rs -> new Refund(rs.getString(1), rs.getString(2), rs.getString(3)), owner);
 	}
 
 	public boolean beginDelivery(String uuid, String owner) {
 		return database.executeUpdate("UPDATE construction_receipts SET state='delivering' "
-				+ "WHERE uuid=? AND beneficiary=? AND state='pending'", uuid, owner) == 1;
+				+ "WHERE uuid=? AND beneficiary=? COLLATE NOCASE AND state='pending'", uuid, owner) == 1;
 	}
 
 	public void finishDelivery(String uuid) {

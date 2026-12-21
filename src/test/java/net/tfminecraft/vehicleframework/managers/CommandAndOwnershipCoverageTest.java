@@ -735,6 +735,8 @@ class CommandAndOwnershipCoverageTest {
         when(repo.refunds("player_Alex")).thenReturn(List.of(claim));
         when(player.getInventory().getStorageContents()).thenReturn(new ItemStack[1]);
         deletion.handle(player, "player_Alex", answer, vehicles);
+        verify(db).deleteOwned(row, true, receipt);
+        assertTrue(Said.messages(player).getLast().plain().contains("Your materials are saved"));
         verify(repo, never()).beginDelivery(anyString(), anyString());
         when(player.getInventory().getStorageContents()).thenAnswer(call -> new ItemStack[]{new ItemStack(Material.STONE), null, null});
         when(repo.beginDelivery("vehicle-id", "player_Alex")).thenReturn(true, false);
@@ -752,5 +754,8 @@ class CommandAndOwnershipCoverageTest {
         assertThrows(IllegalArgumentException.class, () -> ConstructionRefunds.parse("{\"v.oak_log\":65}"));
         assertFalse(mock(VehicleOwnershipAuthority.class, CALLS_REAL_METHODS).mayDismantle("x","y",null,"cart"));
         assertFalse(mock(ActiveVehicle.class, CALLS_REAL_METHODS).recentlyDamaged());
+        assertTrue(VehicleDeletion.storedDanger(cart(",\"lastDamage\":" + System.currentTimeMillis())));
+        assertTrue(VehicleDeletion.storedDanger(cart(",\"components\":{\"engine\":{\"fire\":3}}")));
+        assertFalse(VehicleDeletion.storedDanger(cart(",\"lastDamage\":1,\"components\":{\"engine\":{\"fire\":0}}")));
     }
 }

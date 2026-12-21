@@ -120,7 +120,8 @@ final class VehicleDeletion {
         if (receipt != null) {
             var definition = net.tfminecraft.vehicleframework.loaders.VehicleLoader.getByString(row.getTypeId());
             if ((authority != null && authority.dismantlingBlocked(owner))
-                    || (live != null && (live.recentlyDamaged() || live.isOnFire()))) return "deletion.restricted";
+                    || (live == null ? storedDanger(state) : live.recentlyDamaged() || live.isOnFire()))
+                return "deletion.danger";
             if (authority == null || !authority.mayDismantle(uuid, owner, player.getUniqueId(), row.getTypeId())
                     || definition == null || !definition.isCivilian() || !definition.getWeapons().isEmpty()
                     || !ConstructionRefunds.supported(receipt)) receipt = null;
@@ -212,6 +213,18 @@ final class VehicleDeletion {
     }
 
     // Inspect raw entries. The normal spawn decoder may skip malformed passengers and unreadable items.
+    static boolean storedDanger(VehicleSnapshot state) {
+        var data = JsonParser.parseString(state.getPayloadJson()).getAsJsonObject();
+        if (data.has("lastDamage") && ActiveVehicle.recentlyDamaged(data.get("lastDamage").getAsLong())) return true;
+        if (data.has("components")) {
+            for (var entry : data.getAsJsonObject("components").entrySet()) {
+                var component = entry.getValue().getAsJsonObject();
+                if (component.has("fire") && component.get("fire").getAsInt() > 0) return true;
+            }
+        }
+        return false;
+    }
+
     static String payloadBlock(VehicleSnapshot state) {
         if (state.getSchemaVersion() > VehicleRepository.SCHEMA_VERSION) return "deletion.unavailable";
         JsonObject data = JsonParser.parseString(state.getPayloadJson()).getAsJsonObject();

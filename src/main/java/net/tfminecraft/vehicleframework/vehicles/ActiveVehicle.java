@@ -410,6 +410,7 @@ public class ActiveVehicle {
 	}
 
 	private void loadIncomplete(IncompleteVehicle inc) {
+		lastDamage = inc.getLastDamage();
 		if (inc.getUUID() != null && !inc.getUUID().isBlank()) {
 			uuid = inc.getUUID();
 		}
@@ -733,8 +734,14 @@ public class ActiveVehicle {
 	//Damage
 	private long lastDamage;
 
+	public long getLastDamage() { return lastDamage; }
+
 	public boolean recentlyDamaged() {
-		return System.currentTimeMillis() - lastDamage < 30_000L;
+		return recentlyDamaged(lastDamage);
+	}
+
+	public static boolean recentlyDamaged(long timestamp) {
+		return timestamp > System.currentTimeMillis() - 30_000L;
 	}
 
 	public void damage(String cause, double a) {

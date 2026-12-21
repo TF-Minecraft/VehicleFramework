@@ -338,11 +338,11 @@ class AsyncVehiclePersistenceTest {
         repo = VehicleRepository.open(file);
         try {
             assertTrue(repo.refunds("player_other").isEmpty());
-            assertEquals("pending", repo.refunds("player_test").getFirst().state());
+            assertEquals("pending", repo.refunds("player_TEST").getFirst().state());
             assertFalse(repo.beginDelivery("car", "player_other"));
-            assertTrue(repo.beginDelivery("car", "player_test"));
+            assertTrue(repo.beginDelivery("car", "Player_Test"));
             assertFalse(repo.beginDelivery("car", "player_test"));
-            assertEquals("delivering", repo.refunds("player_test").getFirst().state());
+            assertEquals("delivering", repo.refunds("player_TEST").getFirst().state());
             repo.finishDelivery("car");
             assertTrue(repo.refunds("player_test").isEmpty());
         } finally {

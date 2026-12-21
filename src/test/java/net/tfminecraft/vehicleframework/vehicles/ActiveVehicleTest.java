@@ -315,6 +315,7 @@ class ActiveVehicleTest {
         verify(v.getComponentHandler(), never()).damage(anyString(), anyDouble());
         verify(v.getStateHandler(), never()).resetParkedRest();
         v.damage("fire", 8);
+        assertTrue(v.recentlyDamaged());
         verify(v.getStateHandler()).resetParkedRest();
         verify(v.getComponentHandler()).damage("fire", 8);
         verify(v.getWeaponHandler()).damage("fire", 8);

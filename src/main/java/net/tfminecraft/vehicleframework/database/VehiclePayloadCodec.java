@@ -199,6 +199,7 @@ public final class VehiclePayloadCodec {
 					whitelist,
 					consist);
 			incomplete.setThrottleTape(tape);
+			incomplete.setLastDamage(((Number) json.getOrDefault("lastDamage", 0L)).longValue());
 			if (tape != null && json.containsKey(TAPE_CURSOR)) {
 				incomplete.setTapeClock(asInt(json.get(TAPE_CURSOR)), asInt(json.get(TAPE_TICKS)));
 			}
@@ -221,6 +222,7 @@ public final class VehiclePayloadCodec {
 		}
 		JSONObject json = new JSONObject();
 		json.put("id", vehicle.getId());
+		json.put("lastDamage", vehicle.getLastDamage());
 		json.put("name", vehicle.getName());
 		json.put("yaw", (double) vehicle.getYaw());
 		json.put("skin", vehicle.getSkin());

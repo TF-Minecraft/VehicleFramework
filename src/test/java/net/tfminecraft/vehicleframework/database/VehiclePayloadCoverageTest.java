@@ -171,9 +171,11 @@ class VehiclePayloadCoverageTest {
         IncompleteVehicle partial = new IncompleteVehicle(ID, "cart", "Cart", "cart",
             Arrays.asList(null, new IncompleteComponent(null, 0, 0, 0), new IncompleteComponent(Component.ENGINE, 5, 4, 2)),
             List.of(), List.of(), List.of(), Arrays.asList(null, new JsonObject(), valid), 40, 2, 25, 3, "none", false, List.of());
+        partial.setLastDamage(1234567890123L);
         partial.setThrottleTape(new ThrottleTape("track"));
         IncompleteVehicle reloaded = VehiclePayloadCodec.decode(VehiclePayloadCodec.encode(partial), ID).orElseThrow();
         assertEquals(1, reloaded.getComponents().size());
+        assertEquals(1234567890123L, reloaded.getLastDamage());
         assertEquals(40, reloaded.getThrottle());
         assertEquals(1, reloaded.getContainers().size());
         assertNull(reloaded.getThrottleTape());
