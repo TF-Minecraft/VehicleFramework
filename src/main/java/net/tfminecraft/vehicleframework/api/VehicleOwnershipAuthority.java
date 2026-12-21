@@ -19,7 +19,12 @@ public interface VehicleOwnershipAuthority {
 		return false;
 	}
 
-	/** Receipt payouts require a current personal registry row and no battle or payment restriction. */
+	/** A battle blocks removal even if a receipt is no longer refundable. */
+	default boolean dismantlingBlocked(String owner) {
+		return false;
+	}
+
+	/** Receipt payouts require a current personal registry row and no payment restriction. */
 	default boolean mayDismantle(String uuid, String owner, java.util.UUID account, String type) {
 		return false;
 	}

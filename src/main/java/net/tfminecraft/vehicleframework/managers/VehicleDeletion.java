@@ -119,9 +119,10 @@ final class VehicleDeletion {
         String receipt = persistence.repository().receipt(uuid, row.getTypeId());
         if (receipt != null) {
             var definition = net.tfminecraft.vehicleframework.loaders.VehicleLoader.getByString(row.getTypeId());
-            if (authority == null || !authority.mayDismantle(uuid, owner, player.getUniqueId(), row.getTypeId())
+            if ((authority != null && authority.dismantlingBlocked(owner))
                     || (live != null && (live.recentlyDamaged() || live.isOnFire()))) return "deletion.restricted";
-            if (definition == null || !definition.isCivilian() || !definition.getWeapons().isEmpty()
+            if (authority == null || !authority.mayDismantle(uuid, owner, player.getUniqueId(), row.getTypeId())
+                    || definition == null || !definition.isCivilian() || !definition.getWeapons().isEmpty()
                     || !ConstructionRefunds.supported(receipt)) receipt = null;
         }
         if (confirmation == null) {

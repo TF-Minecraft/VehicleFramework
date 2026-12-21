@@ -707,7 +707,11 @@ class CommandAndOwnershipCoverageTest {
         when(definition.isCivilian()).thenReturn(true);
         var deletion = new VehicleDeletion();
         String[] request = {"findvehicles", "delete", "vehicle-id"};
+        when(authority.dismantlingBlocked("player_Alex")).thenReturn(true, false);
         deletion.handle(player, "player_Alex", request, vehicles);
+        ask(deletion, "confirm");
+        assertTrue(Said.messages(player).getLast().plain().contains("No refund"));
+        assertFalse(mock(VehicleOwnershipAuthority.class, CALLS_REAL_METHODS).dismantlingBlocked("player_Alex"));
         verify(db, never()).deleteOwned(any(), anyBoolean(), anyString());
         when(authority.mayDismantle("vehicle-id", "player_Alex", player.getUniqueId(), "cart")).thenReturn(true);
         when(repo.receipt("vehicle-id", "cart")).thenReturn("{\"v.diamond\":1}");
