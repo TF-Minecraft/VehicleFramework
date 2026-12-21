@@ -226,8 +226,14 @@ public final class VehicleRepository {
 		database.execute("PRAGMA busy_timeout=5000");
 		database.execute(CREATE_METADATA);
 		database.execute(CREATE_VEHICLES);
+		database.execute("CREATE TABLE IF NOT EXISTS pending_owner_cleanup (uuid TEXT PRIMARY KEY, revision INTEGER NOT NULL)");
 		addColumnIfMissing("name", "TEXT NOT NULL DEFAULT ''");
 		addColumnIfMissing("owner", "TEXT NOT NULL DEFAULT 'none'");
+		database.execute("""
+				CREATE TRIGGER IF NOT EXISTS cancel_restored_owner_cleanup
+				AFTER UPDATE OF deleted ON vehicles WHEN OLD.deleted = 1 AND NEW.deleted = 0
+				BEGIN DELETE FROM pending_owner_cleanup WHERE uuid = NEW.uuid; END
+				""");
 		database.execute(CREATE_CHUNK_INDEX);
 		database.execute(CREATE_OWNER_INDEX);
 		database.executeUpdate(
@@ -393,6 +399,35 @@ public final class VehicleRepository {
 			trackedCars.remove(uuid);
 		}
 		return updated;
+	}
+
+	/** Compare against the exact row inspected by the player deletion checks. */
+	boolean deleteOwned(VehicleSnapshot row, boolean notifyOwnerService) {
+		boolean[] changed = {false};
+		runInTransaction(() -> {
+			changed[0] = database.executeUpdate(TOMBSTONE_LIVE
+					+ " AND owner = ? AND revision = ? AND payload_json = ? AND schema_version = ?",
+					System.currentTimeMillis(), row.getUuid(), row.getOwner(), row.getRevision(),
+					row.getPayloadJson(), row.getSchemaVersion()) == 1;
+			if (changed[0] && notifyOwnerService) {
+				database.executeUpdate("INSERT OR REPLACE INTO pending_owner_cleanup(uuid, revision) VALUES (?, ?)",
+						row.getUuid(), row.getRevision() + 1);
+			}
+		});
+		if (!changed[0]) return false;
+		occupiedChunks.remove(row.getUuid());
+		trackedCars.remove(row.getUuid());
+		return true;
+	}
+
+	/** Never replay an old cleanup against a restored or replaced vehicle. */
+	public List<String> pendingOwnerCleanup() {
+		return queryList("SELECT p.uuid FROM pending_owner_cleanup p JOIN vehicles v ON v.uuid = p.uuid "
+				+ "WHERE v.deleted = 1 AND v.revision = p.revision", result -> result.getString(1));
+	}
+
+	public void ownerCleanupDone(String uuid) {
+		database.executeUpdate("DELETE FROM pending_owner_cleanup WHERE uuid = ?", uuid);
 	}
 
 	public int tombstone(String uuid) {

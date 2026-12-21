@@ -482,7 +482,9 @@ class VehicleManagerCoverageTest {
         assertEquals(1, manager.listAllPlayerOwnedVehicles().size());
         VehiclePersistence persistence = persistence();
         List<StoredVehicleMeta> stored = List.of(new StoredVehicleMeta("live", "Stale", "cart", "player_Ryan"),
-                new StoredVehicleMeta("offline", "Other cart", "cart", "player_Ryan"));
+                new StoredVehicleMeta("other", "Transferred", "cart", "player_Ryan"),
+                new StoredVehicleMeta("offline", "Other cart", "cart", "player_Ryan"),
+                new StoredVehicleMeta("OFFLINE", "Duplicate", "cart", "player_Ryan"));
         when(persistence.listByOwner("player_Ryan")).thenReturn(stored);
         when(persistence.listPlayerOwned()).thenReturn(stored);
         List<OwnedVehicleSummary> result = manager.listOwnedVehicles("player_Ryan");

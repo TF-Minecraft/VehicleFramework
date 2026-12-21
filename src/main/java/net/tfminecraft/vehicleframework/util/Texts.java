@@ -101,7 +101,10 @@ public final class Texts {
 		return message.isEmpty() ? new ArrayList<>() : new ArrayList<>(message.itemLines());
 	}
 
-	/** A button word every plugin shares, such as back. */
+	public static Component chatButton(String id, String command) {
+		return messages.chatButton(id, command);
+	}
+
 	public static Component button(String id) {
 		return messages.button(id).item();
 	}

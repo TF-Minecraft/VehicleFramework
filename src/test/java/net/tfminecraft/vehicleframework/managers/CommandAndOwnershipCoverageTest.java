@@ -5,6 +5,12 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.util.*;
+import net.tfminecraft.vehicleframework.database.VehiclePersistence;
+import net.tfminecraft.vehicleframework.database.VehicleSnapshot;
+import net.tfminecraft.vehicleframework.database.ActiveVehicleSnapshotFactory;
+import net.tfminecraft.vehicleframework.api.VehicleOwnershipAuthority;
+import net.tfminecraft.vehicleframework.enums.VehicleRemoveReason;
+import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -139,6 +145,205 @@ class CommandAndOwnershipCoverageTest {
         when(state.getInputHandler().getMappings()).thenReturn(new HashMap<>(Map.of(Keybind.W, Input.THROTTLE_UP, Keybind.S, Input.NONE)));
         assertTrue(run(player, "keybinds")); Said.times(1, player, "Keybinds for state: Ground");
         Said.times(1, player, "W - Speed Up"); Said.times(0, player, "S - None");
+    }
+
+    private static VehicleSnapshot cart(String extra) {
+        return new VehicleSnapshot("vehicle-id", "cart", "Cart", "player_Alex", "world",
+                1, 64, 3, 0, 0, 0, "{\"id\":\"cart\",\"owner\":\"player_Alex\",\"passengers\":{}" + extra + "}",
+                2, 1, false, 1);
+    }
+
+    private static String click(Component part, String action) {
+        if (part.clickEvent() != null && part.clickEvent().value().startsWith("/vf findvehicles " + action + " "))
+            return part.clickEvent().value().split(" ")[3];
+        for (Component child : part.children()) {
+            String found = click(child, action);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private String ask(VehicleDeletion deletion, String action) {
+        deletion.handle(player, "player_Alex", new String[]{"findvehicles", "delete", "vehicle-id"}, vehicles);
+        var prompt = Said.messages(player).getLast();
+        assertTrue(prompt.plain().contains("Cart"), prompt.plain());
+        String token = click(prompt.component(), action);
+        assertNotNull(token);
+        return token;
+    }
+
+    private VehiclePersistence storedCart(VehicleSnapshot row) {
+        bukkit.when(Bukkit::getLogger).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        var db = mock(VehiclePersistence.class);
+        keep(mockStatic(VehiclePersistence.class)).when(VehiclePersistence::current).thenReturn(db);
+        when(db.findLive("vehicle-id")).thenReturn(Optional.of(row));
+        when(db.repository()).thenReturn(mock(net.tfminecraft.vehicleframework.database.VehicleRepository.class));
+        when(vehicles.getSpawnManager()).thenReturn(mock(SpawnManager.class));
+        return db;
+    }
+
+    @Test void storedDeletionRequiresFreshConfirmationAndCleansUpOnlyOnce() {
+        var row = cart("");
+        var db = storedCart(row);
+        var authority = mock(VehicleOwnershipAuthority.class);
+        when(plugins.getPlugin("SimpleFactions")).thenReturn(plugin);
+        when(services.load(VehicleOwnershipAuthority.class)).thenReturn(authority);
+        when(authority.ready()).thenReturn(true);
+        when(authority.mayDelete("vehicle-id", "player_Alex", player.getUniqueId())).thenReturn(true);
+        var time = new java.util.concurrent.atomic.AtomicLong();
+        var deletion = new VehicleDeletion(time::get);
+        String[] answer = {"findvehicles", "cancel", ask(deletion, "cancel")};
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        answer[1] = "confirm";
+        answer[2] = ask(deletion, "confirm");
+        time.set(30_000_000_000L);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        answer[2] = ask(deletion, "confirm");
+        deletion.handle(player, "player_Bren", answer, vehicles);
+        answer[2] = ask(deletion, "confirm");
+        when(authority.ready()).thenReturn(false);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        when(authority.ready()).thenReturn(true);
+        verify(db, never()).deleteOwned(any(), anyBoolean());
+        answer[2] = ask(deletion, "confirm");
+        when(db.deleteOwned(row, true)).thenReturn(true);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        verify(db).deleteOwned(row, true);
+        verify(authority).ownerDeleted("vehicle-id");
+        verify(vehicles.getSpawnManager()).dequeue("vehicle-id");
+        Said.times(1, player, "Permanently deleted Cart");
+    }
+
+    @Test void liveDeletionRechecksSeatsOwnerAndDatabaseBeforeRemoving() {
+        var row = cart("");
+        var db = storedCart(row);
+        var deletion = new VehicleDeletion();
+        when(vehicles.getByUUID("vehicle-id")).thenReturn(vehicle);
+        var seats = mock(net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.class);
+        when(vehicle.getSeatHandler()).thenReturn(seats);
+        keep(mockStatic(ActiveVehicleSnapshotFactory.class)).when(() -> ActiveVehicleSnapshotFactory.fromLive(vehicle))
+                .thenReturn(Optional.of(row));
+        String[] answer = {"findvehicles", "confirm", ask(deletion, "confirm")};
+        owner.setOwner("server");
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        owner.setOwner("player_Alex");
+        answer[2] = ask(deletion, "confirm");
+        when(seats.hasPassengers()).thenReturn(true);
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        when(seats.hasPassengers()).thenReturn(false);
+        verify(db, never()).deleteOwned(any(), anyBoolean());
+        answer[2] = ask(deletion, "confirm");
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        verify(vehicle, never()).remove(VehicleRemoveReason.PLAYER_DESTROY);
+        when(db.deleteOwned(row, false)).thenReturn(true);
+        answer[2] = ask(deletion, "confirm");
+        deletion.handle(player, "player_Alex", answer, vehicles);
+        verify(vehicle).remove(VehicleRemoveReason.PLAYER_DESTROY);
+    }
+
+    @Test void cargoAndLinksBlockEvenWhenTheItemCannotBeDecoded() {
+        assertEquals("deletion.cargo", VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{\"items\":[[0,\"bad\"]]}}")));
+        assertEquals("deletion.linked", VehicleDeletion.payloadBlock(cart(",\"parent\":\"other\"")));
+        assertEquals("deletion.tape", VehicleDeletion.payloadBlock(cart(",\"throttleTape\":{}")));
+        assertNull(VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{\"items\":[]}}")));
+        when(vehicle.hasParent()).thenReturn(true);
+        when(vehicle.getSeatHandler()).thenReturn(mock(net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.class));
+        assertEquals("deletion.linked", VehicleDeletion.liveBlock(vehicle));
+    }
+
+    @Test void cleanupRetriesOnlyAcknowledgeSuccessfulCallbacks() {
+        var repo = mock(net.tfminecraft.vehicleframework.database.VehicleRepository.class);
+        var authority = mock(VehicleOwnershipAuthority.class);
+        bukkit.when(Bukkit::getLogger).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        when(services.load(VehicleOwnershipAuthority.class)).thenReturn(authority);
+        when(authority.ready()).thenReturn(true);
+        when(repo.pendingOwnerCleanup()).thenThrow(new IllegalStateException()).thenReturn(List.of("a", "b"));
+        doThrow(new IllegalStateException()).when(authority).ownerDeleted("a");
+        VehicleDeletion.retryCleanup(repo);
+        VehicleDeletion.retryCleanup(repo);
+        verify(repo, never()).ownerCleanupDone("a");
+        verify(repo).ownerCleanupDone("b");
+    }
+
+    @Test void changedTemplatesAndNewerStoredSchemasBlockLiveDeletion() {
+        var saved = cart(",\"containers\":{\"box\":{\"id\":\"box\",\"items\":[[0,\"cargo\"]]}}");
+        var live = cart("");
+        assertTrue(VehicleDeletion.hiddenCargo(saved, live));
+        var empty = cart(",\"containers\":{\"box\":{\"id\":\"box\"}}");
+        assertFalse(VehicleDeletion.hiddenCargo(empty, live));
+        assertNull(VehicleDeletion.payloadBlock(empty));
+        assertEquals("deletion.cargo", VehicleDeletion.payloadBlock(cart(",\"containers\":{\"box\":{}}")));
+        assertFalse(VehicleDeletion.hiddenCargo(saved, cart(",\"containers\":{\"box\":{\"items\":[]}}")));
+        var db = storedCart(saved);
+        when(vehicles.getByUUID("vehicle-id")).thenReturn(vehicle);
+        when(vehicle.getSeatHandler()).thenReturn(mock(net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.class));
+        keep(mockStatic(ActiveVehicleSnapshotFactory.class)).when(() -> ActiveVehicleSnapshotFactory.fromLive(vehicle))
+                .thenReturn(Optional.of(live));
+        assertTrue(run(player, "findvehicles", "delete", "vehicle-id"));
+        Said.times(1, player, "Empty the vehicle");
+        var future = spy(live);
+        when(future.getSchemaVersion()).thenReturn(Integer.MAX_VALUE);
+        when(db.findLive("vehicle-id")).thenReturn(Optional.of(future));
+        assertTrue(run(player, "findvehicles", "delete", "vehicle-id"));
+        Said.times(1, player, "Could not verify");
+        verify(db, never()).deleteOwned(any(), anyBoolean());
+    }
+
+    @Test void legacyAuthorityCannotAuthorizeDeletion() {
+        VehicleOwnershipAuthority legacy = new VehicleOwnershipAuthority() {};
+        assertFalse(legacy.mayDelete("v", "player_Alex", UUID.randomUUID()));
+        assertThrows(UnsupportedOperationException.class, () -> legacy.ownerDeleted("v"));
+    }
+
+    @Test void deletionFailsClosedOnBrokenPayloadOrCleanup() {
+        var row = cart("");
+        var db = storedCart(row);
+        var authority = mock(VehicleOwnershipAuthority.class);
+        when(plugins.getPlugin("SimpleFactions")).thenReturn(plugin);
+        when(services.load(VehicleOwnershipAuthority.class)).thenReturn(authority);
+        when(authority.ready()).thenReturn(true);
+        var deletion = new VehicleDeletion();
+        String[] ask = {"findvehicles", "delete", "vehicle-id"};
+        deletion.handle(player, "player_Alex", new String[]{"findvehicles", "delete"}, vehicles);
+        deletion.handle(player, "player_Alex", ask, vehicles);
+        Said.times(1, player, "verified ownership");
+        when(authority.mayDelete("vehicle-id", "player_Alex", player.getUniqueId())).thenReturn(true);
+        when(db.findLive("vehicle-id")).thenReturn(Optional.of(cart(",\"containers\":{\"box\":{\"items\":42}}")));
+        deletion.handle(player, "player_Alex", ask, vehicles);
+        Said.times(1, player, "Could not verify");
+        verify(db, never()).deleteOwned(any(), anyBoolean());
+        when(db.findLive("vehicle-id")).thenReturn(Optional.of(row));
+        when(db.deleteOwned(row, true)).thenReturn(true);
+        doThrow(new IllegalStateException("test")).when(authority).ownerDeleted("vehicle-id");
+        String token = ask(deletion, "confirm");
+        deletion.handle(player, "player_Alex", new String[]{"findvehicles", "confirm", token}, vehicles);
+        Said.times(1, player, "cleanup failed");
+        verify(vehicles.getSpawnManager()).dequeue("vehicle-id");
+        assertTrue(run(player, "findvehicles", "confirm", token));
+        Said.times(2, player, "no longer valid");
+    }
+
+    @Test void openStorageAndPlayersStandingOnDeckBlockDeletion() {
+        var live = mock(ActiveVehicle.class, RETURNS_DEEP_STUBS);
+        var container = mock(net.tfminecraft.vehicleframework.vehicles.handlers.container.Container.class);
+        when(live.hasContainers()).thenReturn(true);
+        when(live.getContainerHandler().getContainers()).thenReturn(new HashMap<>(Map.of("box", container)));
+        when(container.hasViewers()).thenReturn(true);
+        when(live.getSeatHandler().getSeats()).thenReturn(List.of());
+        assertEquals("deletion.cargo", VehicleDeletion.liveBlock(live));
+        when(container.hasViewers()).thenReturn(false);
+        when(live.isTrain()).thenReturn(true);
+        var body = live.getTrainHandler().getDeckBody();
+        var frame = body.frame();
+        var centre = new Location(world, 2, 64, 3);
+        when(live.getEntity().getLocation()).thenReturn(centre);
+        when(world.getPlayers()).thenReturn(List.of(player));
+        when(player.getLocation()).thenReturn(new Location(world, 2, 64, 21));
+        when(body.getDeck().carries(frame, 2, 64, 21)).thenReturn(true);
+        assertEquals("deletion.occupied", VehicleDeletion.liveBlock(live));
+        when(body.getDeck().carries(frame, 2, 64, 21)).thenReturn(false);
+        assertNull(VehicleDeletion.liveBlock(live));
     }
 
     @Test void ownedVehicleListShowsLoadedCoordinatesAndUnknownStoredLocations() {

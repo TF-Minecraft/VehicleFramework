@@ -14,4 +14,13 @@ public interface VehicleOwnershipAuthority {
 	default boolean ready() {
 		return true;
 	}
+	/** Older providers cannot verify personal slots or retire stored records. */
+	default boolean mayDelete(String uuid, String owner, java.util.UUID account) {
+		return false;
+	}
+
+	/** Called after permanent owner deletion, including vehicles without a live remove event. */
+	default void ownerDeleted(String uuid) {
+		throw new UnsupportedOperationException("Owner deletion cleanup is unavailable");
+	}
 }

@@ -128,6 +128,46 @@ class AsyncVehiclePersistenceTest {
     }
 
     @Test
+    void failedOwnerDeletionDoesNotReportSuccess() {
+        VehicleRepository repo = mock(VehicleRepository.class);
+        var row = snapshot("veh-error", "Cart", 2);
+        when(repo.deleteOwned(row, true)).thenThrow(new IllegalStateException("write failed"));
+        assertFalse(new VehiclePersistence(repo).deleteOwned(row, true));
+    }
+
+    @Test
+    void deletionRequiresTheInspectedRowAndSurvivesReopening() throws Exception {
+        File file = tempDir.resolve("delete.db").toFile();
+        VehicleRepository repo = VehicleRepository.open(file);
+        try {
+            VehiclePersistence persistence = new VehiclePersistence(repo);
+            assertTrue(persistence.saveLive(snapshot("cart", "Before", 0)));
+            VehicleSnapshot before = persistence.findLive("cart").orElseThrow();
+            assertTrue(persistence.saveLive(snapshot("cart", "Changed", 1)));
+            assertFalse(persistence.deleteOwned(before, true));
+            var current = persistence.findLive("cart").orElseThrow();
+            assertTrue(persistence.deleteOwned(current, true));
+            assertFalse(persistence.deleteOwned(current, true));
+        } finally {
+            repo.close();
+        }
+        VehicleRepository reopened = VehicleRepository.open(file);
+        try {
+            assertTrue(reopened.findLive("cart").isEmpty());
+            assertTrue(reopened.find("cart").orElseThrow().isDeleted());
+            assertEquals(List.of("cart"), reopened.pendingOwnerCleanup());
+            reopened.ownerCleanupDone("cart");
+            assertTrue(reopened.pendingOwnerCleanup().isEmpty());
+            assertTrue(reopened.saveLive(snapshot("restored", "Cart", 2)));
+            assertTrue(reopened.deleteOwned(reopened.findLive("restored").orElseThrow(), true));
+            assertTrue(reopened.saveLive(snapshot("restored", "Restored", 3)));
+            assertTrue(reopened.pendingOwnerCleanup().isEmpty());
+        } finally {
+            reopened.close();
+        }
+    }
+
+    @Test
     void queuedAsyncSnapshotDoesNotOverwriteNewerSyncSaveOrResurrectTombstone() throws Exception {
         File dbFile = tempDir.resolve("vehicles-race.db").toFile();
         VehicleRepository repo = VehicleRepository.open(dbFile);
