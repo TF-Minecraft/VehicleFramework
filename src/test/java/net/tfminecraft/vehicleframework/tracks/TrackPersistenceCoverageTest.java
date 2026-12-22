@@ -248,6 +248,52 @@ class TrackPersistenceCoverageTest {
         assertTrue(registry.get(ground.getId()).isPresent()); assertTrue(registry.get(bridge.getId()).isPresent());
     }
 
+    @Test void aSplitHalfLyingOnALongerTrackLosesItsTrackAndItsPieces() {
+        // Main 2026-12-22 near 1543 64 2657: two tracks met with their last blocks overlapping.
+        TrackDisplayManager displays = mock(TrackDisplayManager.class);
+        try (var framework = mockStatic(VehicleFramework.class)) {
+            framework.when(VehicleFramework::getTrackDisplayManager).thenReturn(displays);
+            TrackRegistry registry = new TrackRegistry(directory.toFile());
+            TrackSpline host = registry.replace(TrackSpline.fromPoints(UUID.randomUUID(), "world", false, List.of(
+                new double[]{1567,64,2657.5}, new double[]{1547.36,64,2658.66}, new double[]{1546.38,64,2658.48},
+                new double[]{1545.4,64,2658.28}, new double[]{1544.43,64,2658.04}, new double[]{1543.46,64,2657.78},
+                new double[]{1542.5,64,2657.49})));
+            TrackSpline dug = registry.replace(TrackSpline.fromPoints(UUID.randomUUID(), "world", false, List.of(
+                new double[]{1538.35,64,2656.36}, new double[]{1539.33,64,2656.6}, new double[]{1540.29,64,2656.86},
+                new double[]{1541.26,64,2657.12}, new double[]{1542.22,64,2657.41}, new double[]{1543.17,64,2657.7})));
+            DigResult result = registry.digAt(dug, 3);
+            assertEquals(DigResult.Kind.SPLIT, result.kind);
+            assertTrue(registry.get(result.tail.getId()).isEmpty());
+            verify(displays).despawnSpline(result.tail.getId());
+            assertTrue(registry.get(dug.getId()).isPresent());
+            assertTrue(registry.get(host.getId()).isPresent());
+            verify(displays, never()).despawnSpline(host.getId());
+        }
+    }
+
+    @Test void aTurnoutDroppedByADigOnItsStemIsRedrawn() throws Exception {
+        TrackDisplayManager displays = mock(TrackDisplayManager.class);
+        try (var framework = mockStatic(VehicleFramework.class)) {
+            framework.when(VehicleFramework::getTrackDisplayManager).thenReturn(displays);
+            TrackRegistry registry = new TrackRegistry(directory.toFile());
+            TrackSpline stem = registry.lay("world", 0, 64, 0, 0, 64, 50).spline();
+            TrackSpline branch = registry.layBranch(stem.getId(), 10, 1, "world", null, 2, 64, 28);
+            // Leaves the frog on a piece too short to carry a junction.
+            int index = 0;
+            while (stem.getSamples().get(index).s < 13) index++;
+            registry.digAt(stem, 5);
+            int left = 0;
+            TrackSpline rest = registry.inWorld("world").stream()
+                .filter(t -> !t.getId().equals(branch.getId()) && t.length() > 20).findFirst().orElseThrow();
+            while (rest.getSamples().get(left).z < stem.getSamples().get(index).z) left++;
+            registry.digAt(rest, left);
+            assertTrue(registry.junctionByBranch(branch.getId()).isEmpty());
+            assertTrue(registry.get(branch.getId()).isEmpty());
+            verify(displays, atLeastOnce()).despawnSpline(branch.getId());
+            verify(displays).refreshSpline(branch, branch.getId());
+        }
+    }
+
     @Test void branchBudgetMeasuresTheCurveAndWorldClearanceIsCheckedBeforeRegistration() throws Exception {
         TrackRegistry registry = new TrackRegistry(directory.toFile());
         TrackSpline stem = registry.replace(line(0,80,0));

@@ -770,10 +770,6 @@ public final class TrackRegistry {
 			return;
 		}
 		if (points == null || points.size() < 2) {
-			TrackDisplayManager displays = VehicleFramework.getTrackDisplayManager();
-			if (displays != null) {
-				displays.despawnSpline(id);
-			}
 			delete(id);
 			return;
 		}
@@ -1020,6 +1016,12 @@ public final class TrackRegistry {
 		}
 		dropJunctionsForSpline(id, spline.getWorld());
 		removeSplineRecord(id);
+		// Pruned tracks and dropped turnouts have no caller that knows to clear their pieces,
+		// and pieces without a track cannot be dug.
+		TrackDisplayManager displays = VehicleFramework.getTrackDisplayManager();
+		if (displays != null) {
+			displays.despawnSpline(id);
+		}
 		return true;
 	}
 
@@ -1534,7 +1536,13 @@ public final class TrackRegistry {
 	}
 
 	private void dropJunctionAndBranch(TrackJunction junction) {
+		TrackSpline branch = junction.branchSplineId == null ? null : splines.get(junction.branchSplineId);
 		removeJunctionTurnout(junction, null);
+		// The edit that dropped this turnout only redraws its own track.
+		TrackDisplayManager displays = VehicleFramework.getTrackDisplayManager();
+		if (displays != null && branch != null) {
+			displays.refreshSpline(branch, branch.getId());
+		}
 		pruneNestedShortTracks();
 	}
 
