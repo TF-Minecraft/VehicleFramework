@@ -846,10 +846,10 @@ class TrackCommandsCoverageTest {
         animation.verify(() -> TrackBuildAnimator.cancel(kept.getId()));
         animation.verify(() -> TrackBuildAnimator.cancel(tail.getId()));
         InOrder order = inOrder(displays);
-        order.verify(displays).despawnSpline(kept.getId());
-        order.verify(displays).despawnSpline(tail.getId());
-        order.verify(displays).spawnSpline(kept);
-        order.verify(displays).spawnSpline(tail);
+        order.verify(displays).rebakeSpline(kept.getId());
+        order.verify(displays).rebakeSpline(tail.getId());
+        // A half pruned with the dig has no track left, so it must not be drawn from the result.
+        verify(displays, never()).spawnSpline(any());
     }
 
     @Test

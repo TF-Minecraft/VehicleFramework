@@ -632,13 +632,10 @@ public final class TrackCommands {
 			return;
 		}
 		if (displays != null) {
-			displays.despawnSpline(result.kept.getId());
+			// A half that lay on a longer track was pruned with the dig, so draw only what is still registered.
+			displays.rebakeSpline(result.kept.getId());
 			if (result.tail != null) {
-				displays.despawnSpline(result.tail.getId());
-			}
-			displays.spawnSpline(result.kept);
-			if (result.tail != null) {
-				displays.spawnSpline(result.tail);
+				displays.rebakeSpline(result.tail.getId());
 			}
 		}
 	}
