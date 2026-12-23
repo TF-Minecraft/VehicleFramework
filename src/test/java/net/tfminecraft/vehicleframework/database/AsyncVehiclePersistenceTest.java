@@ -177,11 +177,17 @@ class AsyncVehiclePersistenceTest {
             assertTrue(persistence.saveLive(snapshot("veh-race", "Initial", 1.0)));
             assertTrue(persistence.saveLive(snapshot("veh-tomb", "Doomed", 2.0)));
 
+            // The one writer thread stays busy until both newer writes are in, so the batch is always stale.
+            var newerWritesDone = new java.util.concurrent.CountDownLatch(1);
+            VehicleRepository busy = org.mockito.Mockito.mock(VehicleRepository.class);
+            org.mockito.Mockito.doAnswer(ignored -> { newerWritesDone.await(10, TimeUnit.SECONDS); return null; }).when(busy).checkpointWal(false);
+            new VehiclePersistence(busy).submitSnapshotsAsync(List.of(), null);
             var future = persistence.submitSnapshotsAsync(
                     List.of(snapshot("veh-race", "Stale Checkpoint", 5.0), snapshot("veh-tomb", "Resurrect Attempt", 6.0)),
                     null);
             assertTrue(persistence.saveLive(snapshot("veh-race", "Newer Unload", 50.0)));
             assertTrue(persistence.tombstone("veh-tomb"));
+            newerWritesDone.countDown();
 
             future.get(10, TimeUnit.SECONDS);
             VehiclePersistence.flushAsync();
