@@ -122,8 +122,9 @@ public class StateHandler {
 	    }
 	    int centerX = (int) Math.floor(box.getCenterX());
 	    int centerZ = (int) Math.floor(box.getCenterZ());
-	    if (!isRingLoaded(world, centerX, centerZ)) {
+	    if (state != null && !isRingLoaded(world, centerX, centerZ)) {
 	    	// Never synchronously load chunks from an occupied vehicle crossing into unloaded terrain.
+	    	// A vehicle that is still spawning has no state yet and needs one, so it reads them anyway.
 	    	return;
 	    }
 
