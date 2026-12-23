@@ -16,6 +16,8 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
@@ -49,6 +51,7 @@ class SeatReturnTest {
     private VehicleFramework before;
     private Runnable step;
     private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
+    private final PluginManager plugins = mock(PluginManager.class);
 
     private static World world() {
         World world = mock(World.class);
@@ -64,6 +67,7 @@ class SeatReturnTest {
         when(VehicleFramework.plugin.getName()).thenReturn("VehicleFramework");
         bukkit = mockStatic(Bukkit.class);
         bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+        bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
         when(scheduler.runTaskTimer(any(), any(Runnable.class), anyLong(), anyLong())).thenAnswer(call -> {
             step = call.getArgument(1); return mock(BukkitTask.class);
         });
@@ -118,7 +122,7 @@ class SeatReturnTest {
     }
     private void leftAgo(long ms) {
         Object key = saved.keySet().iterator().next();
-        String[] part = saved.get(key).toString().split(";"); part[7] = Long.toString(System.currentTimeMillis() - ms);
+        String[] part = saved.get(key).toString().split(";"); part[6] = Long.toString(System.currentTimeMillis() - ms);
         saved.put(key, String.join(";", part));
     }
 
@@ -129,12 +133,11 @@ class SeatReturnTest {
         ActiveVehicle none = mock(ActiveVehicle.class); when(none.isAirborne()).thenReturn(true); returns.remember(player, none, HERO);
         assertTrue(saved.isEmpty());
         leave();
-        // The later notice from this plugin stopping no longer knows the character, and keeps the first.
-        String first = saved.values().toString();
-        returns.remember(player, ship, null); assertEquals(first, saved.values().toString());
-        when(ship.getUUID()).thenReturn("second"); returns.remember(player, ship, null);
-        assertNotEquals(first, saved.values().toString());
+        // The later notice from this plugin stopping no longer knows the character: the first one counts.
+        when(plugins.getPlugin("RPCharacters")).thenReturn(mock(Plugin.class));
         returns.remember(player, ship, null); assertEquals(1, saved.size());
+        // Two characters can each have a seat waiting.
+        returns.remember(player, ship, OTHER); assertEquals(2, saved.size());
     }
 
     @Test void theSameSeatIsGivenBackAtOnce() {
@@ -144,6 +147,13 @@ class SeatReturnTest {
         steps(1); assertTrue(saved.isEmpty());
         verify(hit(DamageCause.FALL), never()).setCancelled(true);
         steps(1); verify(vehicles, times(2)).seatAgain(any(), any(), any());
+    }
+
+    @Test void aVehicleThatNeverCarriesThemStopsPullingThemBack() {
+        leave(); live(ship); back();
+        when(vehicles.seatAgain(player, ship, "seat_2")).thenReturn(MountResult.REJECTED);
+        steps(SeatReturn.MOUNT_TRIES + 5); verify(vehicles, times(SeatReturn.MOUNT_TRIES)).seatAgain(any(), any(), any());
+        verify(hit(DamageCause.FALL)).setCancelled(true);
     }
 
     @Test void aTakenSeatOnlySoftensTheFirstLanding() {
@@ -168,9 +178,10 @@ class SeatReturnTest {
 
     @Test void aVehicleStillLoadingIsWaitedForAndStillSeatsSomeoneWhoJustLanded() {
         leave(); back(); steps(2); assertEquals(1, saved.size());
-        verify(hit(DamageCause.FALL)).setCancelled(true); steps(1);
+        // Landing uses the note up at once: leaving again now does not bring the protection back.
+        verify(hit(DamageCause.FALL)).setCancelled(true); assertTrue(saved.isEmpty()); steps(1);
         when(vehicles.seatAgain(player, ship, "seat_2")).thenReturn(MountResult.MOUNTED);
-        live(ship); steps(1); assertTrue(saved.isEmpty()); verify(vehicles).seatAgain(player, ship, "seat_2");
+        live(ship); steps(2); verify(vehicles).seatAgain(player, ship, "seat_2");
         // It never loads: whoever stands on the ground stops waiting soon, whoever still falls stays safe.
         live(null); leave(); back(); when(player.isInWater()).thenReturn(true);
         steps(SeatReturn.LANDED_WAIT_TICKS / SeatReturn.STEP_TICKS); assertTrue(saved.isEmpty());
@@ -191,6 +202,11 @@ class SeatReturnTest {
         when(ship.isDestroyed()).thenReturn(false); live(null);
         Optional<VehicleSnapshot> row = Optional.of(mock(VehicleSnapshot.class)); when(rows.findLive("ship")).thenReturn(row); leave(); back(); steps(1);
         when(rows.findLive("ship")).thenReturn(Optional.empty()); steps(4); assertTrue(saved.isEmpty());
+        // Shot down between two looks, just before they hit the ground.
+        live(ship); leave(); back(); when(ship.isDestroyed()).thenReturn(true);
+        verify(hit(DamageCause.FALL), never()).setCancelled(true); assertTrue(saved.isEmpty());
+        EntityDamageEvent cow = mock(EntityDamageEvent.class); when(cow.getCause()).thenReturn(DamageCause.FALL);
+        returns.fall(cow); verify(cow, never()).setCancelled(true);
         verify(vehicles, never()).seatAgain(any(), any(), any());
     }
 
@@ -256,7 +272,7 @@ class SeatReturnTest {
         when(vehicles.getByPassenger(player)).thenReturn(ship);
         returns.sessionEnd(new CharacterSessionEndEvent(player, session(HERO), Reason.SHUTDOWN)); assertEquals(1, saved.size());
         saved.clear(); playing(HERO); returns.remember(player, ship, null);
-        assertTrue(saved.values().toString().contains(HERO.toString()));
+        assertTrue(saved.keySet().toString().contains(HERO.toString()));
         verify(vehicles, times(1)).leaveSeat(any(), any());
     }
 }

@@ -2,9 +2,9 @@ package net.tfminecraft.vehicleframework.managers;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -25,6 +25,7 @@ import net.tfminecraft.vehicleframework.VFLogger;
 import net.tfminecraft.vehicleframework.VehicleFramework;
 import net.tfminecraft.vehicleframework.database.VehiclePersistence;
 import net.tfminecraft.vehicleframework.ownership.CharacterLookup;
+import net.tfminecraft.vehicleframework.ownership.OwnershipMode;
 import net.tfminecraft.vehicleframework.vehicles.ActiveVehicle;
 import net.tfminecraft.vehicleframework.vehicles.handlers.SeatHandler.MountResult;
 import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
@@ -34,7 +35,8 @@ import net.tfminecraft.vehicleframework.vehicles.seat.Seat;
  * While that seat is taken or the vehicle is still loading they take no fall damage until they
  * first land. A vehicle destroyed meanwhile gives neither, so leaving never saves anyone.
  *
- * <p>The seat is noted on the player itself, so it is saved with them, also when the server stops.
+ * <p>The seat is noted on the player itself, one per character, so it is saved with them, also when
+ * the server stops.
  */
 public class SeatReturn implements Listener {
 	/** How far from where the player left the vehicle may be, however long they were away. */
@@ -46,21 +48,22 @@ public class SeatReturn implements Listener {
 	static final int WAIT_TICKS = 600;
 	/** The part of that wait which also holds once they landed: a low vehicle loads after they do. */
 	static final int LANDED_WAIT_TICKS = 100;
+	/** A model that is not ready within this many tries will not be: stop pulling the player to it. */
+	static final int MOUNT_TRIES = 10;
 	private static final int ROW_CHECK_TICKS = 20;
 
-	/** The seat a player left. {@code character} is null on a server without characters. */
-	record Left(String vehicle, String seat, UUID character, UUID world, double x, double y, double z, long at) {
+	/** The seat a player left. */
+	record Left(String vehicle, String seat, UUID world, double x, double y, double z, long at) {
 		String encode() {
-			return String.join(";", vehicle, seat, character == null ? "" : character.toString(), world.toString(),
+			return String.join(";", vehicle, seat, world.toString(),
 					Double.toString(x), Double.toString(y), Double.toString(z), Long.toString(at));
 		}
 
 		static Left decode(String text) {
 			try {
 				String[] part = text.split(";", -1);
-				return new Left(part[0], part[1], part[2].isEmpty() ? null : UUID.fromString(part[2]),
-						UUID.fromString(part[3]), Double.parseDouble(part[4]), Double.parseDouble(part[5]),
-						Double.parseDouble(part[6]), Long.parseLong(part[7]));
+				return new Left(part[0], part[1], UUID.fromString(part[2]), Double.parseDouble(part[3]),
+						Double.parseDouble(part[4]), Double.parseDouble(part[5]), Long.parseLong(part[6]));
 			} catch (RuntimeException unreadable) {
 				return null;
 			}
@@ -69,12 +72,16 @@ public class SeatReturn implements Listener {
 
 	private static final class Return {
 		private final Left left;
+		/** Null on a server without characters. */
+		private final UUID character;
 		private boolean seat = true;
 		private boolean falling = true;
+		private int tries;
 		private int age;
 
-		private Return(Left left) {
+		private Return(Left left, UUID character) {
 			this.left = left;
+			this.character = character;
 		}
 	}
 
@@ -85,16 +92,16 @@ public class SeatReturn implements Listener {
 		this.vehicles = vehicles;
 	}
 
-	private static NamespacedKey key() {
-		return new NamespacedKey(VehicleFramework.plugin, "left_seat");
+	private static NamespacedKey key(UUID character) {
+		return new NamespacedKey(VehicleFramework.plugin, character == null ? "left_seat" : "left_seat_" + character);
 	}
 
 	static UUID character(Player p) {
 		return CharacterLookup.session(p).map(session -> session.ref().characterId()).orElse(null);
 	}
 
-	private static Left read(Player p) {
-		String text = p.getPersistentDataContainer().get(key(), PersistentDataType.STRING);
+	private static Left read(Player p, UUID character) {
+		String text = p.getPersistentDataContainer().get(key(character), PersistentDataType.STRING);
 		return text == null ? null : Left.decode(text);
 	}
 
@@ -107,14 +114,11 @@ public class SeatReturn implements Listener {
 		Seat seat = v.getSeat(p);
 		if (seat == null) return;
 		UUID character = leaving != null ? leaving : character(p);
-		if (character == null) {
-			// The character plugin stops before this one and already told us who left.
-			Left known = read(p);
-			if (known != null && known.character() != null && known.vehicle().equalsIgnoreCase(v.getUUID())) return;
-		}
+		// The character plugin stops before this one, and by then has already told us who left.
+		if (character == null && Bukkit.getPluginManager().getPlugin(OwnershipMode.CHARACTER_PLUGIN) != null) return;
 		Location at = p.getLocation();
-		p.getPersistentDataContainer().set(key(), PersistentDataType.STRING, new Left(v.getUUID(), seat.getBone(),
-				character, at.getWorld().getUID(), at.getX(), at.getY(), at.getZ(), System.currentTimeMillis()).encode());
+		p.getPersistentDataContainer().set(key(character), PersistentDataType.STRING, new Left(v.getUUID(), seat.getBone(),
+				at.getWorld().getUID(), at.getX(), at.getY(), at.getZ(), System.currentTimeMillis()).encode());
 	}
 
 	/** Without a character plugin the player is back as soon as they join. */
@@ -149,28 +153,33 @@ public class SeatReturn implements Listener {
 
 	@EventHandler
 	public void death(PlayerDeathEvent e) {
-		if (returning.containsKey(e.getEntity().getUniqueId())) finish(e.getEntity());
+		Return back = returning.get(e.getEntity().getUniqueId());
+		if (back != null) finish(e.getEntity(), back.character);
 	}
 
 	/** Cancelled first, so nothing else reacts to a fall that does not hurt. */
 	@EventHandler(priority = EventPriority.LOWEST)
 	public void fall(EntityDamageEvent e) {
-		if (e.getCause() != DamageCause.FALL) return;
-		Return back = returning.get(e.getEntity().getUniqueId());
+		if (e.getCause() != DamageCause.FALL || !(e.getEntity() instanceof Player p)) return;
+		Return back = returning.get(p.getUniqueId());
 		if (back == null || !back.falling) return;
+		// It may have been shot down since the last look.
+		if (isGone(back.left.vehicle())) {
+			finish(p, back.character);
+			return;
+		}
 		e.setCancelled(true);
-		back.falling = false;
+		land(p, back);
 	}
 
 	private void begin(Player p, UUID character) {
-		Left left = read(p);
-		// Another character of theirs left the seat: it keeps until that one is back.
-		if (left == null || !Objects.equals(left.character(), character)) return;
+		Left left = read(p, character);
+		if (left == null) return;
 		if (p.isDead() || isGone(left.vehicle())) {
-			finish(p);
+			finish(p, character);
 			return;
 		}
-		Return back = new Return(left);
+		Return back = new Return(left, character);
 		returning.put(p.getUniqueId(), back);
 		new BukkitRunnable() {
 			@Override
@@ -183,29 +192,35 @@ public class SeatReturn implements Listener {
 	/** One look at a returning player; true once there is nothing left to do for them. */
 	private boolean step(Player p, Return back) {
 		if (returning.get(p.getUniqueId()) != back) return true;
-		if (back.left.character() != null && !back.left.character().equals(character(p))) {
+		if (back.character != null && !back.character.equals(character(p))) {
 			returning.remove(p.getUniqueId());
 			return true;
 		}
 		ActiveVehicle v = vehicles.getByUUID(back.left.vehicle());
 		boolean gone = v != null ? v.isDestroyed() : back.age % ROW_CHECK_TICKS == 0 && isGone(back.left.vehicle());
-		if (gone || vehicles.getByPassenger(p) != null) return finish(p);
+		if (gone || vehicles.getByPassenger(p) != null) return finish(p, back.character);
 		if (back.seat && v != null) {
 			MountResult result = reachable(p, v, back.left)
 					? vehicles.seatAgain(p, v, back.left.seat()) : MountResult.UNAVAILABLE;
-			if (result == MountResult.MOUNTED) return finish(p);
+			if (result == MountResult.MOUNTED) return finish(p, back.character);
 			// Rejected: the model is not ready to carry anyone yet.
-			back.seat = result == MountResult.REJECTED;
+			back.seat = result == MountResult.REJECTED && ++back.tries < MOUNT_TRIES;
 		}
-		if (landed(p)) back.falling = false;
+		if (back.falling && landed(p)) land(p, back);
 		back.age += STEP_TICKS;
 		if (back.age >= (back.falling ? WAIT_TICKS : LANDED_WAIT_TICKS)) back.seat = false;
-		return !back.falling && !back.seat && finish(p);
+		return !back.falling && !back.seat && finish(p, back.character);
 	}
 
-	private boolean finish(Player p) {
+	/** The first landing uses the note up, so leaving again does not bring the protection back. */
+	private static void land(Player p, Return back) {
+		back.falling = false;
+		p.getPersistentDataContainer().remove(key(back.character));
+	}
+
+	private boolean finish(Player p, UUID character) {
 		returning.remove(p.getUniqueId());
-		p.getPersistentDataContainer().remove(key());
+		p.getPersistentDataContainer().remove(key(character));
 		return true;
 	}
 
