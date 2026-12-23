@@ -253,6 +253,21 @@ class VehicleControllersCoverageTest {
         handler.tick(); assertEquals(State.GROUND, handler.getCurrentState().getType());
     }
 
+    @Test void anUnloadedNeighbourChunkOnlyDelaysAVehicleThatAlreadyHasAState() {
+        Water f = new Water(); YamlConfiguration config = yaml(); config.createSection("flying");
+        when(f.grid.world.isChunkLoaded(anyInt(), anyInt())).thenReturn(false);
+        StateHandler handler = new StateHandler(f.vehicle, new StateHandler(config));
+        f.grid.fill = p -> Material.AIR;
+        // Spawning needs a state for its first animation, whatever is loaded around it.
+        handler.tick(); assertEquals(State.FLYING, handler.getCurrentState().getType());
+        // In flight it keeps that state and never loads the next chunk to read it.
+        f.grid.fill = p -> p.y < 64 ? Material.STONE : Material.AIR; clearInvocations(f.grid.world);
+        handler.tick(); assertEquals(State.FLYING, handler.getCurrentState().getType());
+        verify(f.grid.world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+        when(f.grid.world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        handler.tick(); assertEquals(State.GROUND, handler.getCurrentState().getType());
+    }
+
     @Test void aStateSwapForgetsEveryStatesTerrainRest() {
         Water f = new Water(); YamlConfiguration config = yaml(); config.createSection("floating");
         StateHandler handler = new StateHandler(f.vehicle, new StateHandler(config));
