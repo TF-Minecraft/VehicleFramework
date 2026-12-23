@@ -931,8 +931,10 @@ class VehicleManagerCoverageTest {
         when(v.getOwnerData()).thenReturn(new OwnerData()); when(player.teleport(ship)).thenReturn(false, true);
         assertEquals(MountResult.UNAVAILABLE, manager.seatAgain(player, v, "captain"));
         when(v.addPassenger(player, seat)).thenReturn(MountResult.REJECTED, MountResult.MOUNTED);
+        Location ground = new Location(world, 5, 40, 5); when(player.getLocation()).thenReturn(ground);
         assertEquals(MountResult.REJECTED, manager.seatAgain(player, v, "captain")); verify(player, never()).setFallDistance(0);
-        assertEquals(MountResult.MOUNTED, manager.seatAgain(player, v, "captain")); verify(player).setFallDistance(0);
+        verify(player).teleport(ground);
+        assertEquals(MountResult.MOUNTED, manager.seatAgain(player, v, "captain")); verify(player).setFallDistance(0); verify(player, times(1)).teleport(ground);
         assertTrue(manager.getActiveRiders().contains(player));
     }
 

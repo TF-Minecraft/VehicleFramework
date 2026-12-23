@@ -892,9 +892,13 @@ public class VehicleManager implements Listener{
 		v.dismountPassenger(p, false);
 	}
 
-	/** Puts a returning player back in the seat they left, under the same rules as boarding. */
+	/**
+	 * Puts a returning player back in the seat they left, under the same rules as boarding. Unless
+	 * they end up seated they stay where they are, so nobody is left in the air beside the vehicle.
+	 */
 	MountResult seatAgain(Player p, ActiveVehicle v, String bone) {
 		Seat seat = v.getSeat(bone);
+		Location before = p.getLocation();
 		if (seat == null || seat.isOccupied() || !allowTicketSeat(p, v, seat)
 				|| !p.teleport(v.getEntity().getLocation())) {
 			return MountResult.UNAVAILABLE;
@@ -903,6 +907,8 @@ public class VehicleManager implements Listener{
 		if (result == MountResult.MOUNTED) {
 			p.setFallDistance(0);
 			markActiveRider(p, v);
+		} else {
+			p.teleport(before);
 		}
 		return result;
 	}
