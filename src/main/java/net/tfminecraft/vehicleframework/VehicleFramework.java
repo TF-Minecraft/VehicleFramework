@@ -127,6 +127,7 @@ public class VehicleFramework extends JavaPlugin{
 		TrainCollisionWarning.clear();
 		TrainGhosts.convertAll(vehicleManager);
 		TrainGhosts.saveAll();
+		vehicleManager.leaveAirborne();
 		vehicleManager.unloadAll();
 		if (trackRegistry != null) {
 			trackRegistry.close();
@@ -144,6 +145,7 @@ public class VehicleFramework extends JavaPlugin{
 	public void registerListeners() {
 		getServer().getPluginManager().registerEvents(vehicleManager, this);
 		getServer().getPluginManager().registerEvents(vehicleManager.getOwnershipManager(), this);
+		getServer().getPluginManager().registerEvents(vehicleManager.getSeatReturn(), this);
 		getServer().getPluginManager().registerEvents(vehicleManager.getSpawnManager(), this);
 		getServer().getPluginManager().registerEvents(vehicleManager.getRepairManager(), this);
 		getServer().getPluginManager().registerEvents(new TrackToolListener(), this);

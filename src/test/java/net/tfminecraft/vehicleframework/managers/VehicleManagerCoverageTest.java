@@ -907,6 +907,36 @@ class VehicleManagerCoverageTest {
     }
 
     @Test
+    void aStoppingPluginFreesTheSeatsOfPlayersInTheAirOnly() {
+        Player pilot = player("Pilot"), driver = player("Driver"); Horse horse = mock(Horse.class);
+        ActiveVehicle plane = vehicle("plane"), car = vehicle("car"), bare = vehicle("bare"); register(plane); register(car); register(bare);
+        when(plane.isAirborne()).thenReturn(true); when(bare.isAirborne()).thenReturn(true); when(bare.getSeatHandler()).thenReturn(null);
+        when(plane.getSeatHandler().getPassengers()).thenReturn(List.of(pilot, horse)); when(plane.getSeatHandler().isCaptain(pilot)).thenReturn(true);
+        when(car.getSeatHandler().getPassengers()).thenReturn(List.of(driver)); when(plane.getSeat(pilot)).thenReturn(null);
+        assertNotNull(manager.getSeatReturn()); manager.leaveAirborne();
+        InOrder order = inOrder(plane); order.verify(plane).stabilizeOnPilotDisconnect(); order.verify(plane).dismountPassenger(pilot, false);
+        verify(plane, never()).dismountPassenger(horse, false); verify(car, never()).dismountPassenger(any(), anyBoolean());
+    }
+
+    @Test
+    void aReturningPlayerOnlyGetsAFreeSeatTheyMayTake() {
+        Player player = player("Ryan"); ActiveVehicle v = vehicle("v"); register(v); Location ship = v.getEntity().getLocation();
+        Seat seat = mock(Seat.class); when(seat.getBone()).thenReturn("captain"); when(seat.getType()).thenReturn(SeatType.CAPTAIN);
+        when(v.getSeat("captain")).thenReturn(null); assertEquals(MountResult.UNAVAILABLE, manager.seatAgain(player, v, "captain"));
+        when(v.getSeat("captain")).thenReturn(seat); when(seat.isOccupied()).thenReturn(true);
+        assertEquals(MountResult.UNAVAILABLE, manager.seatAgain(player, v, "captain"));
+        when(seat.isOccupied()).thenReturn(false); OwnerData owned = new OwnerData(); owned.setOwner("Someone"); owned.setWhiteListed(true);
+        when(v.getOwnerData()).thenReturn(owned); assertEquals(MountResult.UNAVAILABLE, manager.seatAgain(player, v, "captain"));
+        Said.times(1, player, "The owner has not allowed you aboard this vehicle."); verify(player, never()).teleport(any(Location.class));
+        when(v.getOwnerData()).thenReturn(new OwnerData()); when(player.teleport(ship)).thenReturn(false, true);
+        assertEquals(MountResult.UNAVAILABLE, manager.seatAgain(player, v, "captain"));
+        when(v.addPassenger(player, seat)).thenReturn(MountResult.REJECTED, MountResult.MOUNTED);
+        assertEquals(MountResult.REJECTED, manager.seatAgain(player, v, "captain")); verify(player, never()).setFallDistance(0);
+        assertEquals(MountResult.MOUNTED, manager.seatAgain(player, v, "captain")); verify(player).setFallDistance(0);
+        assertTrue(manager.getActiveRiders().contains(player));
+    }
+
+    @Test
     void rejectedMountRecoveryDeduplicatesAndReleasesItsReservationWhenVehicleDisappears() {
         Player player = player("Ryan"); ActiveVehicle v = vehicle("v");
         manager.recoverRejectedMount(null, player, "seat", player);
