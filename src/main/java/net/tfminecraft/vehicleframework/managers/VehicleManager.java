@@ -144,6 +144,7 @@ public class VehicleManager implements Listener{
 
 	private final OwnershipManager ownership = new OwnershipManager(this);
 	private final VehicleCleanup cleanup = new VehicleCleanup();
+	private final SeatReturn seatReturn = new SeatReturn(this);
 	
 	private HashMap<Player, ActiveVehicle> tow = new HashMap<>();
 
@@ -174,6 +175,9 @@ public class VehicleManager implements Listener{
 	}
 	public SpawnManager getSpawnManager() {
 		return spawnManager;
+	}
+	public SeatReturn getSeatReturn() {
+		return seatReturn;
 	}
 	public OwnershipManager getOwnershipManager() {
 		return ownership;
@@ -865,16 +869,48 @@ public class VehicleManager implements Listener{
 		pendingEntityVehicle.remove(p);
 		pendingEntitySeat.remove(p);
 		ejectCooldown.remove(p);
-		for (Map.Entry<Entity, ActiveVehicle> entry : vehicles.entrySet()) {
-        	ActiveVehicle v = entry.getValue();
-            if(v.isPassenger(p, false)) {
-            	if (v.isAirborne() && v.getSeatHandler() != null && v.getSeatHandler().isCaptain(p)) {
-            		v.stabilizeOnPilotDisconnect();
-            	}
-            	v.dismountPassenger(p, false);
-            	return;
-            }
-        }
+		leaveSeat(p, null);
+	}
+
+	/**
+	 * Frees the seat of a player who leaves the world, and notes it in the air for their return.
+	 * {@code character} is who sat there, or null to look it up.
+	 */
+	void leaveSeat(Player p, UUID character) {
+		for (ActiveVehicle v : vehicles.values()) {
+			if (!v.isPassenger(p, false)) continue;
+			leaveSeat(p, v, character);
+			return;
+		}
+	}
+
+	private void leaveSeat(Player p, ActiveVehicle v, UUID character) {
+		seatReturn.remember(p, v, character);
+		if (v.isAirborne() && v.getSeatHandler() != null && v.getSeatHandler().isCaptain(p)) {
+			v.stabilizeOnPilotDisconnect();
+		}
+		v.dismountPassenger(p, false);
+	}
+
+	/**
+	 * Puts a returning player back in the seat they left, under the same rules as boarding. Unless
+	 * they end up seated they stay where they are, so nobody is left in the air beside the vehicle.
+	 */
+	MountResult seatAgain(Player p, ActiveVehicle v, String bone) {
+		Seat seat = v.getSeat(bone);
+		Location before = p.getLocation();
+		if (seat == null || seat.isOccupied() || !allowTicketSeat(p, v, seat)
+				|| !p.teleport(v.getEntity().getLocation())) {
+			return MountResult.UNAVAILABLE;
+		}
+		MountResult result = v.addPassenger(p, seat);
+		if (result == MountResult.MOUNTED) {
+			p.setFallDistance(0);
+			markActiveRider(p, v);
+		} else {
+			p.teleport(before);
+		}
+		return result;
 	}
 	@EventHandler
 	public void passengerDeath(PlayerDeathEvent e) {
@@ -1527,6 +1563,16 @@ public class VehicleManager implements Listener{
 		HashMap<Entity, ActiveVehicle> vc = (HashMap<Entity, ActiveVehicle>) vehicles.clone();
 		for(Map.Entry<Entity, ActiveVehicle> entry : vc.entrySet()) {
 			unload(entry.getValue(), "during unload");
+		}
+	}
+
+	/** No quit event reaches a stopping plugin, so everyone in the air leaves their seat here first. */
+	public void leaveAirborne() {
+		for (ActiveVehicle v : vehicles.values()) {
+			if (!v.isAirborne() || v.getSeatHandler() == null) continue;
+			for (Entity rider : new ArrayList<>(v.getSeatHandler().getPassengers())) {
+				if (rider instanceof Player p) leaveSeat(p, v, null);
+			}
 		}
 	}
 
