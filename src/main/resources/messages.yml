@@ -209,6 +209,8 @@ ownership:
   session-changed: { type: error, sound: none, text: "Your character changed, so nothing was done." }
   vehicle-gone: { type: error, sound: none, text: "That vehicle is no longer here, so nothing was done." }
   action-cancelled: { type: error, sound: none, text: "Your pending vehicle action was cancelled." }
+  # The first click on a vehicle nobody owns makes it the player's.
+  claimed: { type: success, text: "You now own <val>{vehicle}</val>. <text>Use <accent>/vf findvehicles</accent> to find it later or to give it up for good." }
   removed: { type: info, text: "Ownership of <val>{vehicle}</val> has been removed." }
   no-single-match: { type: error, sound: none, text: "No single living character is called <val>{name}</val>." }
   typed-names-off: { type: error, sound: none, text: "Typed character names are not available on this server." }

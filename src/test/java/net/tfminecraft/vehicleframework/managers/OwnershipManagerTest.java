@@ -246,6 +246,10 @@ class OwnershipManagerTest {
 		assertEquals(owner(kira), pre.getNewOwner());
 		assertTrue(fired(VehicleOwnershipChangedEvent.class).getFirst().isSuccess());
 		verify(persistence).saveLive(v);
+		String told = "You now own Cart. Use /vf findvehicles";
+		Said.times(1, alex, told);
+		assertFalse(manager.claim(alex, v), "using a vehicle they already own is no claim");
+		Said.times(1, alex, told);
 	}
 
 	@Test
