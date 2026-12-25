@@ -14,6 +14,8 @@
         <maven.compiler.proc>full</maven.compiler.proc>
         <coreprotect.version>25.0.0</coreprotect.version>
         <tlibs.version>2.9.0</tlibs.version>
+        <!-- Empty so @{argLine} below also resolves when JaCoCo hasn't set it. -->
+        <argLine></argLine>
     </properties>
 
     <dependencies>
@@ -237,6 +239,8 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
                 <configuration>
+                    <!-- The suite runs out of the default heap on machines with 8 GB of memory. -->
+                    <argLine>@{argLine} -Xmx3g</argLine>
                     <systemPropertyVariables>
                         <!-- Tests run before shading; the runtime JAR uses the relocation below. -->
                         <bstats.relocatecheck>false</bstats.relocatecheck>
