@@ -91,6 +91,19 @@ class PendingActionsTest {
 	}
 
 	@Test
+	void aNewPromptReplacesTheOneThatWasStillOpen() {
+		pending.start(player, Kind.TAKEOVER, null, null, null);
+		pending.start(player, Kind.RENAME, null, null, null);
+		pending.startSeat(player, null, "seat");
+		assertFalse(pending.has(player, Kind.RENAME)); assertTrue(pending.has(player, Kind.SEAT_CREATURE));
+		pending.start(player, Kind.WHITELIST_ADD, null, null, null);
+		assertFalse(pending.has(player, Kind.SEAT_CREATURE)); assertTrue(pending.has(player, Kind.WHITELIST_ADD));
+		assertTrue(pending.has(player, Kind.TAKEOVER), "Staff clicks do not listen to chat");
+		timeouts.get(1).run(); timeouts.get(2).run();
+		Said.total(0, player);
+	}
+
+	@Test
 	void clearingDropsEveryKindAndReportsWhetherAnyWerePending() {
 		assertFalse(pending.clear(player));
 		pending.start(player, Kind.TAKEOVER, null, null, new PendingActions.Target("char_x", null, "Kira"));

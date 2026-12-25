@@ -2,6 +2,7 @@ package net.tfminecraft.vehicleframework.ownership;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -50,6 +51,9 @@ public final class PendingActions {
 	private record Key(UUID player, Kind kind) {
 	}
 
+	/** These listen to the player's chat, at least for "cancel", so only the newest stays open. */
+	private static final Set<Kind> PROMPTS = Set.of(Kind.WHITELIST_ADD, Kind.RENAME, Kind.SEAT_CREATURE);
+
 	private final Map<Key, Pending> pending = new ConcurrentHashMap<>();
 
 	public void start(Player player, Kind kind, ActiveVehicle vehicle, CharacterSession session, Target target) {
@@ -62,7 +66,8 @@ public final class PendingActions {
 	}
 
 	private void start(Player player, Kind kind, ActiveVehicle vehicle, CharacterSession session, Target target, String seat) {
-		cancel(player, kind);
+		if (PROMPTS.contains(kind)) PROMPTS.forEach(open -> cancel(player, open));
+		else cancel(player, kind);
 		Key key = new Key(player.getUniqueId(), kind);
 		Pending[] started = new Pending[1];
 		int taskId = Bukkit.getScheduler().runTaskLater(VehicleFramework.plugin, () -> {
