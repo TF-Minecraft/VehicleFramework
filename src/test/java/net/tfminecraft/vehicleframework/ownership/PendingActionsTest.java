@@ -64,6 +64,19 @@ class PendingActionsTest {
 	}
 
 	@Test
+	void pickingACreatureRemembersItsSeatAndExpires() {
+		ActiveVehicle vehicle = mock(ActiveVehicle.class);
+		pending.startSeat(player, vehicle, "seat");
+		assertEquals(List.of(1200L), delays);
+		PendingActions.Pending pick = pending.take(player, Kind.SEAT_CREATURE).orElseThrow();
+		assertSame(vehicle, pick.vehicle()); assertEquals("seat", pick.seat());
+		pending.startSeat(player, vehicle, "seat");
+		timeouts.getLast().run();
+		assertFalse(pending.has(player, Kind.SEAT_CREATURE));
+		Said.times(1, player, "You took too long to choose a creature.");
+	}
+
+	@Test
 	void restartingOrTakingAnActionCancelsItsOldTimeout() {
 		pending.start(player, Kind.RENAME, null, null, null);
 		pending.start(player, Kind.RENAME, null, null, null);
@@ -75,6 +88,19 @@ class PendingActionsTest {
 		timeouts.get(1).run();
 		Said.total(0, player);
 		assertTrue(pending.take(player, Kind.RENAME).isEmpty());
+	}
+
+	@Test
+	void aNewPromptReplacesTheOneThatWasStillOpen() {
+		pending.start(player, Kind.TAKEOVER, null, null, null);
+		pending.start(player, Kind.RENAME, null, null, null);
+		pending.startSeat(player, null, "seat");
+		assertFalse(pending.has(player, Kind.RENAME)); assertTrue(pending.has(player, Kind.SEAT_CREATURE));
+		pending.start(player, Kind.WHITELIST_ADD, null, null, null);
+		assertFalse(pending.has(player, Kind.SEAT_CREATURE)); assertTrue(pending.has(player, Kind.WHITELIST_ADD));
+		assertTrue(pending.has(player, Kind.TAKEOVER), "Staff clicks do not listen to chat");
+		timeouts.get(1).run(); timeouts.get(2).run();
+		Said.total(0, player);
 	}
 
 	@Test

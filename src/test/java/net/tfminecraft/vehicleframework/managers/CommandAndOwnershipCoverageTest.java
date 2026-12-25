@@ -402,7 +402,7 @@ class CommandAndOwnershipCoverageTest {
         when(locomotive.getOwnerData()).thenReturn(trainOwner); when(vehicle.ticketSource()).thenReturn(locomotive);
         ownership.ownershipGui(null, player, vehicle, true); Inventory menu = menus.get(0);
         assertEquals(enabled ? Material.LIME_DYE : Material.GRAY_DYE, menu.getItem(0).getType());
-        assertEquals(enabled ? "Tickets: ON" : "Tickets: OFF", menu.getItem(8).getItemMeta().getDisplayName());
+        assertEquals(enabled ? "Tickets: On" : "Tickets: Off", menu.getItem(8).getItemMeta().getDisplayName());
         assertEquals(Material.WRITABLE_BOOK, menu.getItem(2).getType()); assertEquals(Material.BARRIER, menu.getItem(6).getType());
         assertTrue(menu.getItem(4).getItemMeta().getLore().contains("Players on whitelist: 2"));
         assertEquals(VFGUI.OWNERSHIP, ((VFInventoryHolder) menu.getHolder()).getType());
@@ -528,18 +528,18 @@ class CommandAndOwnershipCoverageTest {
         owner.toggleAccessGroup(AccessGroup.ALLY);
         Inventory menu = inventory(27, null); ownership.ownershipGui(menu, player, vehicle, false);
         ItemStack faction = menu.getItem(OwnershipGUIManager.groupSlot(AccessGroup.FACTION));
-        assertEquals(Material.LIME_DYE, faction.getType()); assertEquals("Faction: ALWAYS ON", faction.getItemMeta().getDisplayName());
+        assertEquals(Material.LIME_DYE, faction.getType()); assertEquals("Faction: Always on", faction.getItemMeta().getDisplayName());
         assertEquals(List.of("Members of The Bog may board", "Counts only while whitelisting is on", "",
                 "This vehicle always admits its faction"), faction.getItemMeta().getLore());
         ItemStack guild = menu.getItem(12);
-        assertEquals("Guild: OFF", guild.getItemMeta().getDisplayName());
+        assertEquals("Guild: Off", guild.getItemMeta().getDisplayName());
         assertEquals("Members of Smiths may board", guild.getItemMeta().getLore().getFirst());
         assertEquals("Click to toggle", guild.getItemMeta().getLore().getLast());
         ItemStack allies = menu.getItem(14);
-        assertEquals(Material.LIME_DYE, allies.getType()); assertEquals("Allies: ON", allies.getItemMeta().getDisplayName());
+        assertEquals(Material.LIME_DYE, allies.getType()); assertEquals("Allies: On", allies.getItemMeta().getDisplayName());
         assertEquals("Factions allied with The Bog may board", allies.getItemMeta().getLore().getFirst());
         assertEquals("The owner is not in a faction", menu.getItem(16).getItemMeta().getLore().getFirst());
-        assertEquals("Vassals: OFF", menu.getItem(16).getItemMeta().getDisplayName());
+        assertEquals("Vassals: Off", menu.getItem(16).getItemMeta().getDisplayName());
         when(groups.describe(AccessGroup.GUILD, id, stamp)).thenReturn(Optional.empty());
         when(groups.describe(AccessGroup.VASSAL, id, stamp)).thenReturn(Optional.of("The Bog"));
         ownership.ownershipGui(menu, player, vehicle, false);

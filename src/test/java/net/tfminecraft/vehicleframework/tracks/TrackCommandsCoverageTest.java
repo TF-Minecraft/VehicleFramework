@@ -437,9 +437,9 @@ class TrackCommandsCoverageTest {
         doThrow(error).when(registry).ensureFrogClear(eq(rail), anyDouble(), isNull());
         TrackCommands.startJunction(player, start());
         assertNull(TrackJunctionSession.get(player));
-        assertTrue(said("Need at least 2 samples"));
+        assertTrue(said("That stretch is too short"));
         highlights.verify(() -> TrainSpaceHighlight.show(player, blocked));
-        log.verify(() -> TrackLog.layFail("Need at least 2 samples to lay grade.", error));
+        log.verify(() -> TrackLog.layFail("That stretch is too short for track.", error));
     }
 
     @Test

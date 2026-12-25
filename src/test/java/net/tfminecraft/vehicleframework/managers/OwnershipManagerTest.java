@@ -645,6 +645,7 @@ class OwnershipManagerTest {
 		ActiveVehicle v = vehicle("none");
 		manager.startRename(alex, v);
 		Said.title(alex, "", "Type the name in chat", 10, 80, 10);
+		Said.times(1, alex, "Type the vehicle's new name in chat. Type cancel to keep the current name.");
 		chat(alex, "Express_Cart");
 		verify(v).setName("Express Cart");
 		manager.startRename(alex, v);
@@ -663,6 +664,31 @@ class OwnershipManagerTest {
 		Said.times(1, alex, Texts.word("ownership.vehicle-gone"));
 		tasks.getFirst().run();
 		Said.times(0, alex, "Naming timed out.");
+	}
+
+	@Test
+	void cancelEndsRenamingAndTheVehicleKeepsItsName() {
+		ActiveVehicle v = vehicle("none");
+		manager.startRename(alex, v);
+		chat(alex, " Cancel ");
+		verify(v, never()).setName(any());
+		assertFalse(manager.getPending().has(alex, Kind.RENAME));
+		Said.times(1, alex, "The vehicle keeps its name.");
+	}
+
+	@Test
+	void onlyCancelEndsPickingACreatureAndOtherChatGoesThrough() {
+		ActiveVehicle v = vehicle("none");
+		manager.getPending().startSeat(alex, v, "seat");
+		AsyncPlayerChatEvent talk = new AsyncPlayerChatEvent(true, alex, "cancel that order", new HashSet<>());
+		manager.chat(talk);
+		assertFalse(talk.isCancelled()); assertTrue(manager.getPending().has(alex, Kind.SEAT_CREATURE));
+		chat(alex, "Cancel");
+		assertFalse(manager.getPending().has(alex, Kind.SEAT_CREATURE));
+		Said.times(1, alex, "No creature was seated.");
+		AsyncPlayerChatEvent later = new AsyncPlayerChatEvent(true, alex, "cancel", new HashSet<>());
+		manager.chat(later);
+		assertFalse(later.isCancelled(), "Without a pending pick the word is ordinary chat");
 	}
 
 	// ── Takeover ────────────────────────────────────────────────────────────
