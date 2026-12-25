@@ -14,7 +14,8 @@
         <maven.compiler.proc>full</maven.compiler.proc>
         <coreprotect.version>25.0.0</coreprotect.version>
         <tlibs.version>2.9.0</tlibs.version>
-        <!-- Empty so @{argLine} below also resolves when JaCoCo hasn't set it. -->
+        <!-- Empty defaults for the test JVM options below: JaCoCo fills the first, -DargLine the second. -->
+        <jacocoArgLine></jacocoArgLine>
         <argLine></argLine>
     </properties>
 
@@ -202,7 +203,10 @@
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.15</version>
                 <executions>
-                    <execution><goals><goal>prepare-agent</goal></goals></execution>
+                    <execution>
+                        <goals><goal>prepare-agent</goal></goals>
+                        <configuration><propertyName>jacocoArgLine</propertyName></configuration>
+                    </execution>
                     <execution>
                         <id>coverage-report</id>
                         <phase>verify</phase>
@@ -240,7 +244,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <!-- The suite runs out of the default heap on machines with 8 GB of memory. -->
-                    <argLine>-Xmx3g @{argLine}</argLine>
+                    <argLine>-Xmx3g @{jacocoArgLine} ${argLine}</argLine>
                     <systemPropertyVariables>
                         <!-- Tests run before shading; the runtime JAR uses the relocation below. -->
                         <bstats.relocatecheck>false</bstats.relocatecheck>
