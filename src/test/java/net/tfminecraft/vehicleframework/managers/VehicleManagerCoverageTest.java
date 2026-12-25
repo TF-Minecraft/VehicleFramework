@@ -201,6 +201,10 @@ class VehicleManagerCoverageTest {
         return persistence;
     }
     @SuppressWarnings("unchecked")
+    private boolean picking(Player player) {
+        return manager.getOwnershipManager().getPending().has(player, net.tfminecraft.vehicleframework.ownership.PendingActions.Kind.SEAT_CREATURE);
+    }
+
     private <K, V> Map<K, V> map(String name) throws Exception {
         Field field = VehicleManager.class.getDeclaredField(name); field.setAccessible(true);
         return (Map<K, V>) field.get(manager);
@@ -706,7 +710,7 @@ class VehicleManagerCoverageTest {
         assertFalse(map("ejectCooldown").isEmpty());
         when(v.getSeatHandler().getSeat("seat")).thenReturn(seat); manager.mount(rider, "seat", v); verify(v, never()).addPassenger(rider, seat);
         doReturn(item(Material.CYAN_CONCRETE, "seat")).when(event).getCurrentItem(); when(seat.getType()).thenReturn(SeatType.ENTITY);
-        manager.seatSelect(event); assertSame(v, map("pendingEntityVehicle").get(player));
+        manager.seatSelect(event); assertTrue(picking(player)); Said.times(1, player, "Right-click a creature within 60 seconds to seat it here. Type cancel in chat to stop.");
         Entity cow = mock(Entity.class); when(cow.getType()).thenReturn(EntityType.COW); when(v.getEntitySeatWhitelist()).thenReturn(List.of("v.cow"));
         when(v.addPassenger(cow, seat)).thenReturn(MountResult.MOUNTED);
         manager.vehicleInteract(interact(player, cow)); verify(v).addPassenger(cow, seat);
@@ -1002,10 +1006,10 @@ class VehicleManagerCoverageTest {
         Seat seat = mock(Seat.class); when(seat.getBone()).thenReturn("seat"); when(seat.isOccupied()).thenReturn(outcome.equals("occupied"));
         when(v.getSeat("seat")).thenReturn(outcome.equals("missing-seat") ? null : seat);
         when(v.addPassenger(animal, seat)).thenReturn(outcome.equals("rejected") ? MountResult.REJECTED : MountResult.UNAVAILABLE);
-        map("pendingEntityVehicle").put(player, v); map("pendingEntitySeat").put(player, "seat");
+        manager.getOwnershipManager().getPending().startSeat(player, v, "seat");
         PlayerInteractEntityEvent event = interact(player, animal);
         manager.vehicleInteract(event); assertTrue(event.isCancelled());
-        assertTrue(map("pendingEntityVehicle").isEmpty()); assertTrue(map("pendingEntitySeat").isEmpty());
+        assertFalse(picking(player));
         if (Set.of("rejected", "unavailable").contains(outcome)) verify(v).addPassenger(animal, seat);
         else verify(v, never()).addPassenger(any(), any());
     }
@@ -1151,7 +1155,7 @@ class VehicleManagerCoverageTest {
             when(mob.getType().getInternalName()).thenReturn("pet");
             when(plugin.getMobManager().getActiveMob(id)).thenReturn(Optional.of(mob));
             mythic.when(io.lumine.mythic.bukkit.MythicBukkit::inst).thenReturn(plugin);
-            map("pendingEntityVehicle").put(player, v); map("pendingEntitySeat").put(player, "seat");
+            manager.getOwnershipManager().getPending().startSeat(player, v, "seat");
             manager.vehicleInteract(interact(player, pet));
         }
         verify(v).addPassenger(pet, seat);
@@ -1251,9 +1255,9 @@ class VehicleManagerCoverageTest {
         manager.mount(player, "seat", v); verify(v, never()).addPassenger(any(), any());
         map("tempVehicle").put(player, v);
         manager.seatSelect(click(player, v, VFGUI.SEAT_SELECTION, 0, item(Material.CYAN_CONCRETE, "seat")));
-        assertTrue(map("pendingEntityVehicle").isEmpty());
+        assertFalse(picking(player));
         Entity animal = mock(Entity.class);
-        map("pendingEntityVehicle").put(player, v); map("pendingEntitySeat").put(player, "seat");
+        manager.getOwnershipManager().getPending().startSeat(player, v, "seat");
         manager.vehicleInteract(interact(player, animal)); verify(v, never()).addPassenger(any(), any());
         when(player.hasPermission("vf.server.use")).thenReturn(true);
         manager.seatInteract(player, v);

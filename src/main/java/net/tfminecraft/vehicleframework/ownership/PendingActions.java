@@ -24,6 +24,7 @@ public final class PendingActions {
 	public enum Kind {
 		WHITELIST_ADD("ownership.whitelist-expired"),
 		RENAME("ownership.rename-expired"),
+		SEAT_CREATURE("seat.pick-expired"),
 		TAKEOVER("staff.takeover.expired"),
 		SERVER("staff.server.expired");
 
@@ -37,8 +38,9 @@ public final class PendingActions {
 	/**
 	 * @param session the session it started under, or {@code null} outside characters mode
 	 * @param target  the takeover's owner value and display name, or {@code null}
+	 * @param seat    the seat waiting for a creature, or {@code null}
 	 */
-	public record Pending(Kind kind, ActiveVehicle vehicle, CharacterSession session, Target target, int taskId) {
+	public record Pending(Kind kind, ActiveVehicle vehicle, CharacterSession session, Target target, String seat, int taskId) {
 	}
 
 	/** The owner a takeover writes, with the character and the name to report. */
@@ -51,6 +53,15 @@ public final class PendingActions {
 	private final Map<Key, Pending> pending = new ConcurrentHashMap<>();
 
 	public void start(Player player, Kind kind, ActiveVehicle vehicle, CharacterSession session, Target target) {
+		start(player, kind, vehicle, session, target, null);
+	}
+
+	/** Waits for the creature the player wants in this seat. */
+	public void startSeat(Player player, ActiveVehicle vehicle, String seat) {
+		start(player, Kind.SEAT_CREATURE, vehicle, null, null, seat);
+	}
+
+	private void start(Player player, Kind kind, ActiveVehicle vehicle, CharacterSession session, Target target, String seat) {
 		cancel(player, kind);
 		Key key = new Key(player.getUniqueId(), kind);
 		Pending[] started = new Pending[1];
@@ -59,7 +70,7 @@ public final class PendingActions {
 				Texts.send(player, kind.timeoutKey);
 			}
 		}, TIMEOUT_TICKS).getTaskId();
-		started[0] = new Pending(kind, vehicle, session, target, taskId);
+		started[0] = new Pending(kind, vehicle, session, target, seat, taskId);
 		pending.put(key, started[0]);
 	}
 

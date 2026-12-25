@@ -64,6 +64,19 @@ class PendingActionsTest {
 	}
 
 	@Test
+	void pickingACreatureRemembersItsSeatAndExpires() {
+		ActiveVehicle vehicle = mock(ActiveVehicle.class);
+		pending.startSeat(player, vehicle, "seat");
+		assertEquals(List.of(1200L), delays);
+		PendingActions.Pending pick = pending.take(player, Kind.SEAT_CREATURE).orElseThrow();
+		assertSame(vehicle, pick.vehicle()); assertEquals("seat", pick.seat());
+		pending.startSeat(player, vehicle, "seat");
+		timeouts.getLast().run();
+		assertFalse(pending.has(player, Kind.SEAT_CREATURE));
+		Said.times(1, player, "You took too long to choose a creature.");
+	}
+
+	@Test
 	void restartingOrTakingAnActionCancelsItsOldTimeout() {
 		pending.start(player, Kind.RENAME, null, null, null);
 		pending.start(player, Kind.RENAME, null, null, null);

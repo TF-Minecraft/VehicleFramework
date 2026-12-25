@@ -299,6 +299,7 @@ public class OwnershipManager implements Listener {
 		}
 		pending.start(p, Kind.RENAME, v, session, null);
 		Texts.title(p, null, Texts.part("ownership.rename-title"), 10, 80, 10);
+		Texts.send(p, "ownership.rename-prompt");
 		p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1f);
 	}
 
@@ -424,7 +425,10 @@ public class OwnershipManager implements Listener {
 	public void chat(AsyncPlayerChatEvent e) {
 		Player p = e.getPlayer();
 		boolean whitelist = pending.has(p, Kind.WHITELIST_ADD);
-		if (!whitelist && !pending.has(p, Kind.RENAME)) return;
+		if (!whitelist && !pending.has(p, Kind.RENAME)) {
+			cancelCreaturePick(e);
+			return;
+		}
 		e.setCancelled(true);
 		String message = e.getMessage();
 		Bukkit.getScheduler().runTask(VehicleFramework.plugin, () -> {
@@ -434,6 +438,20 @@ public class OwnershipManager implements Listener {
 				pending.take(p, Kind.RENAME).ifPresent(action -> applyRename(p, action, message));
 			}
 		});
+	}
+
+	/** Picking a creature for a seat takes only the word that ends it; other chat goes through. */
+	@SuppressWarnings("deprecation")
+	private void cancelCreaturePick(AsyncPlayerChatEvent e) {
+		Player p = e.getPlayer();
+		if (!isCancel(e.getMessage()) || !pending.has(p, Kind.SEAT_CREATURE)) return;
+		e.setCancelled(true);
+		Bukkit.getScheduler().runTask(VehicleFramework.plugin, () ->
+				pending.take(p, Kind.SEAT_CREATURE).ifPresent(action -> Texts.send(p, "seat.pick-cancelled")));
+	}
+
+	private static boolean isCancel(String message) {
+		return message.trim().equalsIgnoreCase("cancel");
 	}
 
 	@EventHandler
@@ -480,7 +498,7 @@ public class OwnershipManager implements Listener {
 	}
 
 	private void applyWhitelistAdd(Player p, Pending action, String message) {
-		if (message.equalsIgnoreCase("cancel")) {
+		if (isCancel(message)) {
 			Texts.send(p, "ownership.whitelist-cancelled");
 			return;
 		}
@@ -530,6 +548,10 @@ public class OwnershipManager implements Listener {
 	}
 
 	private void applyRename(Player p, Pending action, String message) {
+		if (isCancel(message)) {
+			Texts.send(p, "ownership.rename-cancelled");
+			return;
+		}
 		if (!PendingActions.stillCurrent(action)) {
 			Texts.send(p, "ownership.session-changed");
 			return;

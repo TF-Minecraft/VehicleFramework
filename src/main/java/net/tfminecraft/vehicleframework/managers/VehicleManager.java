@@ -79,6 +79,8 @@ import net.tfminecraft.vehicleframework.managers.inventory.VFInventoryHolder;
 import net.tfminecraft.vehicleframework.managers.spawner.VehicleSpawner;
 import net.tfminecraft.vehicleframework.ownership.OwnerNames;
 import net.tfminecraft.vehicleframework.ownership.OwnershipAccess;
+import net.tfminecraft.vehicleframework.ownership.PendingActions.Kind;
+import net.tfminecraft.vehicleframework.ownership.PendingActions.Pending;
 import net.tfminecraft.vehicleframework.ownership.ServerVehicles;
 import net.tfminecraft.vehicleframework.protocol.PacketConverter;
 import net.tfminecraft.vehicleframework.tracks.RecorderLog;
@@ -148,8 +150,6 @@ public class VehicleManager implements Listener{
 	
 	private HashMap<Player, ActiveVehicle> tow = new HashMap<>();
 
-	private HashMap<Player, ActiveVehicle> pendingEntityVehicle = new HashMap<>();
-	private HashMap<Player, String> pendingEntitySeat = new HashMap<>();
 	
 	private HashMap<Entity, ActiveVehicle> vehicles = new HashMap<>();
 
@@ -557,8 +557,7 @@ public class VehicleManager implements Listener{
 	    	return;
 	    }
 	    // Clear any pending entity mount when opening the seat menu again
-	    pendingEntityVehicle.remove(p);
-	    pendingEntitySeat.remove(p);
+	    ownership.getPending().cancel(p, Kind.SEAT_CREATURE);
 	    inv.seatSelection(null, p, v, true);
 	    tempVehicle.put(p, v);
 	}
@@ -570,9 +569,9 @@ public class VehicleManager implements Listener{
 	}
 
 	private void handlePendingEntityMount(Player p, Entity entity) {
-		ActiveVehicle v = pendingEntityVehicle.remove(p);
-		String seatBone = pendingEntitySeat.remove(p);
-		if(v == null || seatBone == null) return;
+		Pending pick = ownership.getPending().take(p, Kind.SEAT_CREATURE).orElse(null);
+		if(pick == null) return;
+		ActiveVehicle v = pick.vehicle();
 		if(v.isDestroyed()) {
 			Texts.send(p, "seat.destroyed");
 			return;
@@ -582,7 +581,7 @@ public class VehicleManager implements Listener{
 			Texts.send(p, "seat.creature-refused");
 			return;
 		}
-		Seat seat = v.getSeat(seatBone);
+		Seat seat = v.getSeat(pick.seat());
 		if(seat == null || seat.isOccupied()) {
 			Texts.send(p, "seat.unavailable");
 			return;
@@ -725,7 +724,7 @@ public class VehicleManager implements Listener{
             }
         }
 		// Handle pending entity mount: player selected an entity seat and is now right-clicking an entity
-		if(pendingEntityVehicle.containsKey(p) && !vehicles.containsKey(entity)) {
+		if(ownership.getPending().has(p, Kind.SEAT_CREATURE) && !vehicles.containsKey(entity)) {
 			e.setCancelled(true);
 			handlePendingEntityMount(p, entity);
 			return;
@@ -866,8 +865,6 @@ public class VehicleManager implements Listener{
 		if (VehicleFramework.getPacketListener() != null) {
 			VehicleFramework.getPacketListener().unregisterPlayer(p);
 		}
-		pendingEntityVehicle.remove(p);
-		pendingEntitySeat.remove(p);
 		ejectCooldown.remove(p);
 		leaveSeat(p, null);
 	}
@@ -1340,8 +1337,7 @@ public class VehicleManager implements Listener{
 		}
 		// Empty entity seat: enter pending entity mount mode
 		if(i.getType().equals(Material.CYAN_CONCRETE) && seat != null && seat.getType().equals(SeatType.ENTITY)) {
-			pendingEntityVehicle.put(p, v);
-			pendingEntitySeat.put(p, id);
+			ownership.getPending().startSeat(p, v, id);
 			p.closeInventory();
 			Texts.send(p, "seat.pick-creature");
 			return;

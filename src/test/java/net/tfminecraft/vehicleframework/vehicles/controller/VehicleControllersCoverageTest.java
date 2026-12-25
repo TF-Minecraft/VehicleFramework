@@ -369,7 +369,7 @@ class VehicleControllersCoverageTest {
         assertTrue(lines.containsKey("- Gear: First")); assertTrue(lines.containsKey("Sinking! 15%"));
         assertEquals(List.of("Shell x4", "Weapon: Cannon", "Sinking! 15%", "- Health: 75%", "SinkableHull:", "- Fuel: 60%", "- Power: 40%",
                 "- Gear: First"), List.copyOf(lines.keySet()).subList(0, 8));
-        assertEquals("Small Fire: 10%", List.copyOf(lines.keySet()).get(lines.size() - 4)); assertEquals(19, lines.get("=-=-=-=-=-=-=-=-=-=-="));
+        assertEquals("Small fire: 10%", List.copyOf(lines.keySet()).get(lines.size() - 4)); assertEquals(19, lines.get("=-=-=-=-=-=-=-=-=-=-="));
         verify(objective).setDisplaySlot(DisplaySlot.SIDEBAR); verify(viewer).setScoreboard(board);
         when(vehicle.isLocomotive()).thenReturn(true);
         when(vehicle.getTrainHandler().getOverdrive().cooldownSeconds(anyLong())).thenReturn(9L); lines.clear(); controller.scoreboard(viewer);

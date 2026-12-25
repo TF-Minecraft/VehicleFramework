@@ -41,7 +41,7 @@ track:
     curve: { type: error, sound: none, text: "The track can't curve onto that line from here." }
     too-close: { type: error, sound: none, text: "Need at least <val>{min}</val> blocks (you are <val>{distance}</val>, <val>{missing}</val> more)." }
     too-steep: { type: error, sound: none, text: "Slope is too steep (incline <val>{degrees}</val> degrees, max <val>{max}</val>, about 1 in <val>{run}</val>). <text>Need about <val>{missing}</val> more blocks of run, or a lower end." }
-    no-run: { type: error, sound: none, text: "Need at least 2 samples to lay grade." }
+    no-run: { type: error, sound: none, text: "That stretch is too short for track." }
     train: { type: error, sound: none, text: "A train is on this track. <text>Move it before joining here." }
     own-end: { type: error, sound: none, text: "A branch can't join its own line's end. <text>Join it part way along instead." }
     cost: { type: error, sound: none, text: "You need <val>{cost}</val> track to complete this connection (have <val>{have}</val>)." }
@@ -127,7 +127,9 @@ seat:
   menu-failed: { type: error, sound: none, text: "Could not open the seat menu." }
   # The seat menu is open and covers the hotbar, so this has to reach chat too.
   airborne: { type: warning, channel: [action_bar, chat], text: "<b>Airborne!</b> Click Dismount again within <val>2s</val> to dismount." }
-  pick-creature: { type: prompt, text: "Right-click a creature to seat it here." }
+  pick-creature: { type: prompt, text: "Right-click a creature within <val>60</val> seconds to seat it here. Type <accent>cancel</accent> in chat to stop." }
+  pick-cancelled: { type: info, text: "No creature was seated." }
+  pick-expired: { type: error, sound: none, text: "You took too long to choose a creature." }
   creature-seated: { type: success, text: "Passenger seated." }
   creature-out: { type: info, text: "Passenger dismounted." }
   creature-refused: { type: denied, text: "<text>That creature <denied>cannot ride</denied> in this seat" }
@@ -169,7 +171,7 @@ repair:
   part-busy: { type: error, sound: none, text: "Component is already under repair." }
   weapon-busy: { type: error, sound: none, text: "Weapon is already under repair." }
   busy: { type: error, sound: none, text: "You are already repairing something." }
-  cancelled: { type: error, sound: none, text: "Repairing cancelled." }
+  cancelled: { type: info, text: "Repairing cancelled." }
   done: { type: success, text: "Repaired <val>{part}</val>." }
 
 engine:
@@ -208,14 +210,16 @@ ownership:
   save-failed: { type: error, sound: none, text: "Could not save the change. Nothing was changed." }
   session-changed: { type: error, sound: none, text: "Your character changed, so nothing was done." }
   vehicle-gone: { type: error, sound: none, text: "That vehicle is no longer here, so nothing was done." }
-  action-cancelled: { type: error, sound: none, text: "Your pending vehicle action was cancelled." }
+  action-cancelled: { type: info, text: "Your pending vehicle action was cancelled." }
   # The first click on a vehicle nobody owns makes it the player's.
   claimed: { type: success, text: "You now own <val>{vehicle}</val>. <text>Use <accent>/vf findvehicles</accent> to find it later or to give it up for good." }
   removed: { type: info, text: "Ownership of <val>{vehicle}</val> has been removed." }
   no-single-match: { type: error, sound: none, text: "No single living character is called <val>{name}</val>." }
   typed-names-off: { type: error, sound: none, text: "Typed character names are not available on this server." }
-  # Naming with a name tag: a title, then chat.
+  # Naming with a name tag: a title and a line in chat.
   rename-title: "<warning>Type the <accent>name</accent> in chat"
+  rename-prompt: { type: prompt, text: "Type the vehicle's new name in chat. Type <accent>cancel</accent> to keep the current name." }
+  rename-cancelled: { type: info, text: "The vehicle keeps its name." }
   renamed: { type: success, text: "Renamed the vehicle to <val>{vehicle}" }
   rename-expired: { type: error, sound: none, text: "Naming timed out." }
   whitelist-type-player: { type: prompt, text: "Type the player name in chat to add them to the whitelist. Type <accent>cancel</accent> to abort." }
@@ -327,9 +331,9 @@ part:
     poor: "Health: <error>{percent}%"
     critical: "Health: <alarm>{percent}%"
   fire:
-    small: "<warning>Small Fire:</warning> <val>{percent}%"
-    large: "<error>Widespread Fire!:</error> <val>{percent}%"
-    massive: "<alarm>Massive Fire!!:</alarm> <val>{percent}%"
+    small: "<warning>Small fire:</warning> <val>{percent}%"
+    large: "<error>Widespread fire:</error> <val>{percent}%"
+    massive: "<alarm>Massive fire:</alarm> <val>{percent}%"
 
 # The sidebar. Its title is the vehicle's name.
 sidebar:
@@ -377,19 +381,19 @@ menu:
     current-note: "Current skin"
   ownership:
     title: "Ownership Settings"
-    whitelist-on: "<success>Whitelisting: ON\nWhen enabled only whitelisted players can enter\n\n<hint>Click to toggle"
-    whitelist-off: "Whitelisting: OFF\nWhen enabled only whitelisted players can enter\n\n<hint>Click to toggle"
+    whitelist-on: "<success>Whitelisting: On\nWhen enabled only whitelisted players can enter\n\n<hint>Click to toggle"
+    whitelist-off: "Whitelisting: Off\nWhen enabled only whitelisted players can enter\n\n<hint>Click to toggle"
     add-nearby: "<accent>Add to Whitelist\n<hint>Click to pick a nearby player"
     add-typed: "<accent>Add to Whitelist\n<hint>Click, then type a player name in chat"
     view: "<accent>View Whitelist\nPlayers on whitelist: <val>{count}\n<hint>Click to manage whitelist"
-    tickets-on: "<success>Tickets: ON\nWhen enabled, passenger seats need a ticket\nA ticket never opens the other seats\nOwner right-clicks with the ticket item to mint\n\n<hint>Click to toggle"
-    tickets-off: "Tickets: OFF\nWhen enabled, passenger seats need a ticket\nA ticket never opens the other seats\nOwner right-clicks with the ticket item to mint\n\n<hint>Click to toggle"
+    tickets-on: "<success>Tickets: On\nWhen enabled, passenger seats need a ticket\nA ticket never opens the other seats\nOwner right-clicks with the ticket item to mint\n\n<hint>Click to toggle"
+    tickets-off: "Tickets: Off\nWhen enabled, passenger seats need a ticket\nA ticket never opens the other seats\nOwner right-clicks with the ticket item to mint\n\n<hint>Click to toggle"
     remove: "<error>Remove Ownership\nResets the owner of this vehicle to none"
     owner: "Owner: <val>{owner}"
     # {members} is one of the texts below, {its} is {group} in small letters.
-    group-on: "<success>{group}: ON\n{members}\nCounts only while whitelisting is on\n\n<hint>Click to toggle"
-    group-off: "{group}: OFF\n{members}\nCounts only while whitelisting is on\n\n<hint>Click to toggle"
-    group-always: "<success>{group}: ALWAYS ON\n{members}\nCounts only while whitelisting is on\n\nThis vehicle always admits its {its}"
+    group-on: "<success>{group}: On\n{members}\nCounts only while whitelisting is on\n\n<hint>Click to toggle"
+    group-off: "{group}: Off\n{members}\nCounts only while whitelisting is on\n\n<hint>Click to toggle"
+    group-always: "<success>{group}: Always on\n{members}\nCounts only while whitelisting is on\n\nThis vehicle always admits its {its}"
     no-guild: "The owner is not in a guild"
     no-faction: "The owner is not in a faction"
     group:
