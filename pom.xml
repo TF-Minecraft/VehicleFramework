@@ -240,7 +240,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <!-- The suite runs out of the default heap on machines with 8 GB of memory. -->
-                    <argLine>@{argLine} -Xmx3g</argLine>
+                    <argLine>-Xmx3g @{argLine}</argLine>
                     <systemPropertyVariables>
                         <!-- Tests run before shading; the runtime JAR uses the relocation below. -->
                         <bstats.relocatecheck>false</bstats.relocatecheck>
