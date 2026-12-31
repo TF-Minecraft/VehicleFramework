@@ -5,7 +5,7 @@ version: ${project.version}
 author: Drefvelin
 
 depend: [NBTAPI, ModelEngine, ProtocolLib, TLibs]
-softdepend: [MythicMobs, CoreProtect, MythicLib]
+softdepend: [MythicMobs, CoreProtect, MythicLib, WorldGuard]
 
 commands:
   vf:

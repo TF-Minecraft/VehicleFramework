@@ -19,6 +19,7 @@ import net.tfminecraft.vehicleframework.weapons.*;
 import net.tfminecraft.vehicleframework.weapons.ammunition.Bullet;
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.Waterlogged;
@@ -537,6 +538,15 @@ public class ProjectilesCoverageTest {
                 .setBlockData(any(), anyBoolean());
             when(b.getLocation()).thenAnswer(c -> new Location(world, x, y, z));
             when(b.getWorld()).thenReturn(world);
+            when(b.getX()).thenReturn(x);
+            when(b.getY()).thenReturn(y);
+            when(b.getZ()).thenReturn(z);
+            when(b.getRelative(any(BlockFace.class)))
+                .thenAnswer(
+                    c -> {
+                      BlockFace face = c.getArgument(0);
+                      return block(x + face.getModX(), y + face.getModY(), z + face.getModZ());
+                    });
             when(b.isPassable())
                 .thenAnswer(
                     c ->
