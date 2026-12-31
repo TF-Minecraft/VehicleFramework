@@ -855,7 +855,7 @@ class RuntimeUtilitiesCoverageTest {
   void debrisLandingRejectsInvalidGroundPillarsAndDistantUnluckyDebris() {
     Cache.blockDamage = true;
     Cache.ignoreGround.add(Material.WATER);
-    for (String landing : List.of("water", "pillar", "supported", "far")) {
+    for (String landing : List.of("stopped", "water", "pillar", "supported", "far")) {
       blocks.clear();
       debris.clear();
       block(0, 64, 0, Material.DIRT);
@@ -868,9 +868,11 @@ class RuntimeUtilitiesCoverageTest {
         int x = landing.equals("far") ? 80 : 10;
         falling.teleport(new Location(r.world, x, 64, 0));
         Block floor = block(x, 63, 0, landing.equals("water") ? Material.WATER : Material.STONE);
-        if (landing.equals("supported") || landing.equals("far"))
+        if (!landing.equals("water") && !landing.equals("pillar"))
           block(x + 1, 63, 0, Material.STONE);
         when(falling.isOnGround()).thenReturn(true);
+        if (landing.equals("stopped")) // a protected block: nothing is placed there, so nothing is logged
+          when(falling.getScoreboardTags()).thenReturn(Set.of("vf_blast_debris_stopped"));
         if (landing.equals("far"))
           when(random.constructed().getFirst().nextDouble()).thenReturn(.99d);
         r.tick();
@@ -879,6 +881,8 @@ class RuntimeUtilitiesCoverageTest {
           verify(falling, never()).remove();
           Block landed = block(x, 64, 0);
           logs.verify(() -> LogWriter.logPlace("test", landed));
+        } else if (landing.equals("stopped")) {
+          logs.verify(() -> LogWriter.logPlace(any(), any()), never());
         } else verify(falling).remove();
       }
     }

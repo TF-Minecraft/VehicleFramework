@@ -230,7 +230,9 @@ class BlastProtectionTest {
     FallingBlock inside = debris.get(0), outside = debris.get(1);
     assertTrue(land(inside, 5).isCancelled());
     verify(inside).remove();
+    assertTrue(BlastDebrisListener.stopped(inside));
     assertFalse(land(outside, -5).isCancelled());
+    assertFalse(BlastDebrisListener.stopped(outside));
     verify(outside, never()).remove();
 
     FallingBlock sand = r.entity(FallingBlock.class, new Location(r.world, 5, 64, 0));

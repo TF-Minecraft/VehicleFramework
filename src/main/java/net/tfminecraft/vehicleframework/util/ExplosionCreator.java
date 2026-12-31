@@ -235,7 +235,7 @@ public class ExplosionCreator {
 			@Override
 			public void run() {
 				if (fallingBlock.isDead() || fallingBlock.isOnGround()) {
-					if (fallingBlock.isOnGround()) {
+					if (fallingBlock.isOnGround() && !BlastDebrisListener.stopped(fallingBlock)) {
 						Block landedBlock = fallingBlock.getLocation().getBlock();
 						Block belowBlock = landedBlock.getRelative(BlockFace.DOWN);
 
