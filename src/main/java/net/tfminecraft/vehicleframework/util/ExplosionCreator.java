@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Random;
+import java.util.function.Predicate;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -52,6 +53,7 @@ public class ExplosionCreator {
 	    Random random = new Random();
 		// Falling Block Effect
 		if (event.doesBlockDamage()) {
+			Predicate<Block> isProtected = BlastProtection.in(explosionCenter.getWorld());
 			int conversionRadius = (int) Math.round(yield * 1.5);
 			int maxDepth = (int) Math.max(3, yield * 1.2);
 			double radiusSq = conversionRadius * conversionRadius;
@@ -71,6 +73,7 @@ public class ExplosionCreator {
 						if (block.getType() == Material.AIR) continue;
 						if (block.getType() == Material.BEDROCK) continue; //Cant break bedrock
 						if (Cache.ignoreExplode.contains(block.getType())) continue;
+						if (isProtected.test(block)) continue;
 
 						Material originalType = block.getType();
 						BlockData originalData = block.getBlockData();
@@ -116,10 +119,9 @@ public class ExplosionCreator {
 					}
 				}
 			}
-		}
-
-		if (fire && event.doesBlockDamage()) {
-			igniteArea(explosionCenter, yield, blastRadius, random);
+			if (fire) {
+				igniteArea(explosionCenter, yield, blastRadius, random, isProtected);
+			}
 		}
 
 	    // Spawn explosion effects and physical explosion
@@ -210,6 +212,8 @@ public class ExplosionCreator {
 			loc.clone().add(0, 1, 0), debrisData
 		);
 
+		BlastDebrisListener.mark(fallingBlock);
+
 		// Outward horizontal velocity from explosion center
 		Vector dir = loc.toVector().subtract(explosionCenter.toVector());
 		dir.setY(0);
@@ -231,7 +235,7 @@ public class ExplosionCreator {
 			@Override
 			public void run() {
 				if (fallingBlock.isDead() || fallingBlock.isOnGround()) {
-					if (fallingBlock.isOnGround()) {
+					if (fallingBlock.isOnGround() && !BlastDebrisListener.stopped(fallingBlock)) {
 						Block landedBlock = fallingBlock.getLocation().getBlock();
 						Block belowBlock = landedBlock.getRelative(BlockFace.DOWN);
 
@@ -286,7 +290,8 @@ public class ExplosionCreator {
 		}.runTaskTimer(VehicleFramework.plugin, 0L, 2L);
 	}
 
-	private static void igniteArea(Location explosionCenter, double yield, double blastRadius, Random random) {
+	private static void igniteArea(Location explosionCenter, double yield, double blastRadius, Random random,
+			Predicate<Block> isProtected) {
 		int radius = (int) Math.ceil(blastRadius);
 		int centerY = explosionCenter.getBlockY();
 
@@ -337,6 +342,7 @@ public class ExplosionCreator {
 
 				// Avoid replacing anything except air
 				if (fireBlock.getType() != Material.AIR) continue;
+				if (isProtected.test(fireBlock)) continue;
 
 				fireBlock.setType(Material.FIRE);
 			}

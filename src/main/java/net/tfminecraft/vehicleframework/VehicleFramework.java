@@ -33,6 +33,7 @@ import net.tfminecraft.vehicleframework.ownership.CharacterLookup;
 import net.tfminecraft.vehicleframework.ownership.OwnershipMode;
 import net.tfminecraft.vehicleframework.protocol.VehiclePacketListener;
 import org.bstats.bukkit.Metrics;
+import net.tfminecraft.vehicleframework.util.BlastDebrisListener;
 import net.tfminecraft.vehicleframework.util.LogFileWriter;
 import net.tfminecraft.vehicleframework.util.MythicMobsIntegration;
 import net.tfminecraft.vehicleframework.util.TabCompletion;
@@ -152,6 +153,7 @@ public class VehicleFramework extends JavaPlugin{
 		getServer().getPluginManager().registerEvents(new CargoDockListener(), this);
 		getServer().getPluginManager().registerEvents(new DeckListener(), this);
 		getServer().getPluginManager().registerEvents(new StorageLogListener(), this);
+		getServer().getPluginManager().registerEvents(new BlastDebrisListener(), this);
 		trackDisplayManager = new TrackDisplayManager();
 		getServer().getPluginManager().registerEvents(trackDisplayManager, this);
 		
