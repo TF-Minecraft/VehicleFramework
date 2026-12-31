@@ -33,8 +33,7 @@ final class WorldGuardBlastRules {
 		com.sk89q.worldedit.world.World adapted = adapter.apply(world);
 		if (!platform.getGlobalStateManager().get(adapted).useRegions) return block -> false;
 		RegionManager regions = platform.getRegionContainer().get(adapted);
-		// WorldGuard refuses everyone while a world's regions failed to load.
-		if (regions == null) return block -> true;
+		if (regions == null) throw new IllegalStateException("the regions of " + world.getName() + " failed to load");
 		return block -> isProtected(
 			regions.getApplicableRegions(BlockVector3.at(block.getX(), block.getY(), block.getZ())));
 	}

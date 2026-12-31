@@ -17,6 +17,7 @@ import com.sk89q.worldguard.protection.managers.storage.RegionDatabase;
 import com.sk89q.worldguard.protection.regions.GlobalProtectedRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.function.Function;
 import net.tfminecraft.vehicleframework.VFLogger;
@@ -31,6 +32,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.*;
@@ -48,6 +50,7 @@ class BlastProtectionTest {
   RegionManager regions;
   ProtectedRegion ruin;
   PluginManager plugins;
+  Plugin worldGuardPlugin;
   final List<FallingBlock> debris = new ArrayList<>();
   Function<World, com.sk89q.worldedit.world.World> oldAdapter;
   boolean oldDamage;
@@ -62,7 +65,9 @@ class BlastProtectionTest {
     oldExplode = new ArrayList<>(Cache.ignoreExplode);
     Cache.ignoreExplode.clear();
     plugins = mock(PluginManager.class);
-    when(plugins.isPluginEnabled("WorldGuard")).thenReturn(true);
+    worldGuardPlugin = mock(Plugin.class);
+    when(worldGuardPlugin.isEnabled()).thenReturn(true);
+    when(plugins.getPlugin("WorldGuard")).thenReturn(worldGuardPlugin);
     r.bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
     r.bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of());
     r.bukkit
@@ -179,28 +184,32 @@ class BlastProtectionTest {
 
   @Test
   void withoutWorldGuardOrItsRegionsBlastsWorkAsBefore() {
-    when(plugins.isPluginEnabled("WorldGuard")).thenReturn(false);
+    when(plugins.getPlugin("WorldGuard")).thenReturn(null);
     blast();
     assertCrater(true, true);
     worldGuard.verifyNoInteractions();
     logs.clearInvocations();
-    when(plugins.isPluginEnabled("WorldGuard")).thenReturn(true);
+    when(plugins.getPlugin("WorldGuard")).thenReturn(worldGuardPlugin);
     useRegions(false);
     blast();
     assertCrater(true, true);
   }
 
   @Test
-  void regionsThatFailedToLoadProtectTheWholeWorld() {
+  void aFailingLookupProtectsBlocksLogsOnceAndTheBlastGoesOn() throws Exception {
+    Field logged = BlastProtection.class.getDeclaredField("failureLogged");
+    logged.setAccessible(true);
+    logged.set(null, false);
+    LivingEntity target = r.entity(LivingEntity.class, new Location(r.world, 0, 64, 0));
+    r.nearby.add(target);
+    when(worldGuardPlugin.isEnabled()).thenReturn(false);
+    blast();
+    assertCrater(false, false);
+    r.logger.verify(() -> VFLogger.log(contains("WorldGuard is installed but not enabled")), times(1));
+    when(worldGuardPlugin.isEnabled()).thenReturn(true);
     when(platform.getRegionContainer().get(any())).thenReturn(null);
     blast();
     assertCrater(false, false);
-  }
-
-  @Test
-  void aFailingLookupProtectsBlocksLogsOnceAndTheBlastGoesOn() {
-    LivingEntity target = r.entity(LivingEntity.class, new Location(r.world, 0, 64, 0));
-    r.nearby.add(target);
     WorldGuardBlastRules.adapter = world -> { throw new NoSuchMethodError("changed"); };
     blast();
     assertCrater(false, false);
@@ -210,7 +219,7 @@ class BlastProtectionTest {
     WorldGuardBlastRules.adapter = world -> mock(com.sk89q.worldedit.world.World.class);
     blast();
     assertCrater(false, false);
-    verify(target, times(2)).damage(6);
+    verify(target, times(4)).damage(6);
     r.logger.verify(() -> VFLogger.log(contains("WorldGuard regions could not be read")), times(1));
   }
 
